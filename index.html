@@ -3,52 +3,269 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>text-diagram</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:800px;margin:auto;padding:16px}</style>
+<title>text-diagram: features</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:1000px;margin:auto;padding:16px}
+.pair{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.pair>*{flex:1 1 320px;min-width:0;margin:0}
+.source{font:13px/1.45 ui-monospace,monospace;border:1px solid #8886;border-radius:8px;padding:12px;overflow:auto}
+section{margin-top:40px}
+</style>
 </head>
 <body>
 <h1>text-diagram</h1>
-<p>Press <b>Text</b> to see and edit the source. <a href="https://github.com/ariglasser/text-diagram">How to use it</a></p>
-
-<h2>Sequence</h2>
+<p>Diagrams from plain text, where you decide the layout. Each example shows the text and the drawing. Press <b>Text</b> under a heading to edit it.
+<a href="https://github.com/ariglasser/text-diagram">How to use it</a></p>
+<section>
+<h2>Sequence diagrams</h2>
+<p>Lifelines run left to right. Messages stack downward.</p>
+<div class="pair">
+<pre class="source">lifeline Alice
+lifeline Bob
+Alice -&gt; Bob : login
+note "checks password"
+Bob --&gt; Alice : token</pre>
 <text-diagram><pre>
-title Login flow
-numbers
 lifeline Alice
 lifeline Bob
-group Retry
-  Alice ->+ Bob : login
-  note "checks password"
-  Bob -->- Alice : token
-end Retry
+Alice -&gt; Bob : login
+note "checks password"
+Bob --&gt; Alice : token
 </pre></text-diagram>
-
-<h2>Flow</h2>
+</div>
+</section>
+<section>
+<h2>You choose where things go</h2>
+<p>Use right of, left of, above, below and next to. Nothing moves on its own.</p>
+<div class="pair">
+<pre class="source">box A "Start"
+box B "Right" right of A
+box C "Below" below A
+box D "Below right" below B
+A -&gt; B
+A -&gt; C
+B -&gt; D</pre>
 <text-diagram><pre>
-start
-box Repair "Repair" below start
+box A "Start"
+box B "Right" right of A
+box C "Below" below A
+box D "Below right" below B
+A -&gt; B
+A -&gt; C
+B -&gt; D
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Flow diagrams</h2>
+<p>Decisions can have labelled exits.</p>
+<div class="pair">
+<pre class="source">start
+box Repair below start
 decision Parts "Parts?" below Repair
-box Order "Order" right of Parts
+box Order right of Parts
 box Fix "Fix it" below Parts
 end below Fix
-start -> Repair
-Repair -> Parts
-Parts -> Fix : yes
-Parts -> Order : no
-Order -> Repair : arrived
-Fix -> end
+start -&gt; Repair
+Repair -&gt; Parts
+Parts -&gt; Fix : yes
+Parts -&gt; Order : no
+Order -&gt; Repair : arrived
+Fix -&gt; end</pre>
+<text-diagram><pre>
+start
+box Repair below start
+decision Parts "Parts?" below Repair
+box Order right of Parts
+box Fix "Fix it" below Parts
+end below Fix
+start -&gt; Repair
+Repair -&gt; Parts
+Parts -&gt; Fix : yes
+Parts -&gt; Order : no
+Order -&gt; Repair : arrived
+Fix -&gt; end
 </pre></text-diagram>
-
-<h2>Classes</h2>
+</div>
+</section>
+<section>
+<h2>State diagrams</h2>
+<div class="pair">
+<pre class="source">start
+state Open below start
+state Closed below Open
+state Cancelled right of Open
+end below Closed
+start -&gt; Open
+Open -&gt; Closed : done
+Open -&gt; Cancelled : cancel
+Closed -&gt; end</pre>
+<text-diagram><pre>
+start
+state Open below start
+state Closed below Open
+state Cancelled right of Open
+end below Closed
+start -&gt; Open
+Open -&gt; Closed : done
+Open -&gt; Cancelled : cancel
+Closed -&gt; end
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Class diagrams</h2>
+<p>Indent members under a class. Relations are written as words.</p>
+<div class="pair">
+<pre class="source">class Animal
+  +name: String
+  +eat()
+class Dog below Animal
+  +bark()
+class Tail right of Dog
+Dog extends Animal
+Dog has Tail</pre>
 <text-diagram><pre>
 class Animal
   +name: String
   +eat()
 class Dog below Animal
   +bark()
+class Tail right of Dog
 Dog extends Animal
+Dog has Tail
 </pre></text-diagram>
-
+</div>
+</section>
+<section>
+<h2>Arrow types</h2>
+<p>Solid, dashed, open, two-headed and plain lines. Words work too.</p>
+<div class="pair">
+<pre class="source">lifeline A
+lifeline B
+A -&gt; B : call
+B --&gt; A : reply
+A -&gt;&gt; B : send
+A &lt;-&gt; B : sync
+A &lt;&lt;-&gt;&gt; B : async
+A -- B : solid line
+A -.- B : dashed line
+A calls B : same as -&gt;</pre>
+<text-diagram><pre>
+lifeline A
+lifeline B
+A -&gt; B : call
+B --&gt; A : reply
+A -&gt;&gt; B : send
+A &lt;-&gt; B : sync
+A &lt;&lt;-&gt;&gt; B : async
+A -- B : solid line
+A -.- B : dashed line
+A calls B : same as -&gt;
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Activation bars, groups and numbering</h2>
+<div class="pair">
+<pre class="source">title Login flow
+numbers
+lifeline Alice
+lifeline Bob
+group Retry
+  Alice -&gt;+ Bob : login
+  group Check
+    Bob -&gt; Bob : verify
+  end Check
+  Bob --&gt;- Alice : token
+end Retry</pre>
+<text-diagram><pre>
+title Login flow
+numbers
+lifeline Alice
+lifeline Bob
+group Retry
+  Alice -&gt;+ Bob : login
+  group Check
+    Bob -&gt; Bob : verify
+  end Check
+  Bob --&gt;- Alice : token
+end Retry
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Adding and ending lifelines</h2>
+<p>A lifeline starts where you write it. destroy ends it.</p>
+<div class="pair">
+<pre class="source">lifeline Six
+lifeline Seven
+Six -&gt; Seven : check
+lifeline Extra right of Six
+Six -&gt; Extra : ask
+destroy "gone" below Extra
+line
+Six -&gt; Seven : carry on</pre>
+<text-diagram><pre>
+lifeline Six
+lifeline Seven
+Six -&gt; Seven : check
+lifeline Extra right of Six
+Six -&gt; Extra : ask
+destroy "gone" below Extra
+line
+Six -&gt; Seven : carry on
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Styles</h2>
+<p>Write CSS-like settings in braces, or name a style and reuse it.</p>
+<div class="pair">
+<pre class="source">style urgent { background: #fdd; border-color: #c00 }
+box A "Start" { urgent }
+box B "Cache" right of A { urgent; border-style: dashed }
+circle C "Done" below A { background: #dfd }
+A -&gt; B : hurry { border-color: #c00 }
+A -&gt; C</pre>
+<text-diagram><pre>
+style urgent { background: #fdd; border-color: #c00 }
+box A "Start" { urgent }
+box B "Cache" right of A { urgent; border-style: dashed }
+circle C "Done" below A { background: #dfd }
+A -&gt; B : hurry { border-color: #c00 }
+A -&gt; C
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Mistakes are pointed out</h2>
+<p>Drawing stops at the first bad line. Fix line 3 by pressing Text.</p>
+<div class="pair">
+<pre class="source">box A
+box B right of A
+A -&gt; Z
+box C below A</pre>
+<text-diagram><pre>
+box A
+box B right of A
+A -&gt; Z
+box C below A
+</pre></text-diagram>
+</div>
+</section>
 <script src="text-diagram.js"></script>
+<script>
+// Keep the visible source in step with what is typed.
+document.addEventListener('DOMContentLoaded', function () {
+document.querySelectorAll('.pair').forEach(function (pair) {
+  var host = pair.querySelector('text-diagram');
+  host.shadowRoot.querySelector('textarea').addEventListener('input', function () {
+    pair.querySelector('.source').textContent = host.source;
+  });
+});
+});
+</script>
 </body>
 </html>

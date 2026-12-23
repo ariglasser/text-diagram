@@ -104,6 +104,6 @@ const { svg, width, height, error } = render('box A\nbox B\nA -> B');
 
 ## Development
 
-`npm install`, then `npm test`. The live demo page is `index.html`.
+`npm install`, then `npm test`. The feature tour is `index.html`.
 
 No licence has been chosen yet, so all rights are reserved for now.
