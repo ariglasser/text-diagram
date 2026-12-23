@@ -1,0 +1,11 @@
+{
+  "name": "text-diagram",
+  "version": "0.1.0",
+  "description": "Diagrams from a simple text syntax, placed with words: a web component and an iTerm2 Markdown viewer.",
+  "main": "text-diagram.js",
+  "bin": { "tdview": "bin/tdview.js" },
+  "files": ["text-diagram.js", "bin", "docs", "examples"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "@resvg/resvg-js": "^2.6.2" }
+}

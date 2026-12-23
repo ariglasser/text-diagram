@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>text-diagram</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:800px;margin:auto;padding:16px}</style>
+</head>
+<body>
+<h1>text-diagram</h1>
+<p>Press <b>Text</b> to see and edit the source. <a href="https://github.com/ariglasser/text-diagram">How to use it</a></p>
+
+<h2>Sequence</h2>
+<text-diagram><pre>
+title Login flow
+numbers
+lifeline Alice
+lifeline Bob
+group Retry
+  Alice ->+ Bob : login
+  note "checks password"
+  Bob -->- Alice : token
+end Retry
+</pre></text-diagram>
+
+<h2>Flow</h2>
+<text-diagram><pre>
+start
+box Repair "Repair" below start
+decision Parts "Parts?" below Repair
+box Order "Order" right of Parts
+box Fix "Fix it" below Parts
+end below Fix
+start -> Repair
+Repair -> Parts
+Parts -> Fix : yes
+Parts -> Order : no
+Order -> Repair : arrived
+Fix -> end
+</pre></text-diagram>
+
+<h2>Classes</h2>
+<text-diagram><pre>
+class Animal
+  +name: String
+  +eat()
+class Dog below Animal
+  +bark()
+Dog extends Animal
+</pre></text-diagram>
+
+<script src="text-diagram.js"></script>
+</body>
+</html>
