@@ -112,6 +112,14 @@
     function addShape(n, pos) {
       var rows = d.nodes.map(function (o) { return o.row; });
       var cols = d.nodes.map(function (o) { return o.col; });
+      // The height reached so far. Shapes placed sideways never sit above it,
+      // so writing order sets the height. Notes, lines and lifelines are exempt.
+      var exempt = n.shape === 'note' || n.shape === 'line' || n.shape === 'lifeline';
+      var level = function (row) {
+        return exempt ? row : d.nodes.reduce(function (max, o) {
+          return o.shape === 'note' || o.shape === 'line' ? max : Math.max(max, o.row);
+        }, row);
+      };
       if (pos && !pos.target) fail('A position needs a shape name, such as "' + pos.dir + ' of A"');
       if (pos) {
         var t = node(pos.target);
@@ -122,7 +130,7 @@
         } else {
           var dc = pos.dir === 'right' ? 1 : pos.dir === 'left' ? -1 : 0;
           var dr = pos.dir === 'below' ? 1 : pos.dir === 'above' ? -1 : 0;
-          place(n, t.col + dc, t.row + dr, pos.dir);
+          place(n, t.col + dc, dr ? t.row + dr : level(t.row), pos.dir);
         }
       } else if (n.shape === 'lifeline' && lifelines().length) {
         var right = lifelines().reduce(function (a, b) { return b.col > a.col ? b : a; });
@@ -132,7 +140,7 @@
       } else if (newRow || !prev) {
         place(n, Math.min.apply(null, cols), Math.max.apply(null, rows) + 1);
       } else {
-        place(n, prev.col + 1, prev.row, 'right');
+        place(n, prev.col + 1, level(prev.row), 'right');
       }
       newRow = false;
       d.nodes.push(n);

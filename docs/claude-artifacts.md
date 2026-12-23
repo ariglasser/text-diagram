@@ -28,7 +28,7 @@ Claude replies User : diagram
 ```
 
 5. Declare every shape before an arrow uses it.
-6. Place shapes with `right of`, `below` and so on. There is no automatic layout.
+6. Place shapes with `right of`, `below` and so on. There is no automatic layout. Write shapes from top to bottom: a shape placed sideways never sits higher than what is already written.
 7. Write `<` followed by a letter as `&lt;`.
 8. Diagrams are drawn on a white background in both light and dark themes.
 

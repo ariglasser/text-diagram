@@ -58,3 +58,12 @@ test('divider lines accept the direction on either side of the position', () => 
     ok('box B\n' + src);
   }
 });
+
+test('writing order sets the height of shapes placed sideways', () => {
+  const late = parse('box A\nbox B below A\nbox C right of A');
+  assert.strictEqual(cell(late, 'C')[1], cell(late, 'B')[1]);
+  const early = parse('box A\nbox C right of A\nbox B below A');
+  assert.strictEqual(cell(early, 'C')[1], cell(early, 'A')[1]);
+  const beside = parse('start\nstate O below start\nstate C below O\nend below C\nstate X right of C');
+  assert.strictEqual(cell(beside, 'X')[1], cell(beside, 'end')[1]);
+});

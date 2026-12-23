@@ -48,7 +48,8 @@ shape Name ["Label"] [position] [{ style }]
 1. Refer only to shapes already written.
 2. A shape with no position goes to the right of the previous one.
 3. `new row` on its own line starts the next shapes underneath.
-4. A new shape placed in an occupied spot pushes the others aside to make room. This applies to all shapes, including lifelines.
+4. Writing order sets the height. `right of`, `left of` and the default pick the column; the shape never sits higher than the lowest shape already written. To put it level with a shape, write it before going further down. Notes, lines and lifelines are not affected.
+5. A new shape placed in an occupied spot pushes the others aside to make room. This applies to all shapes, including lifelines.
 
 ## 4. Arrows and lines
 
@@ -113,8 +114,8 @@ Real SVG names also work, for anything not listed. **(proposed)**
 start
 box Repair "Repair" below start
 decision Parts "Parts?" below Repair
-box Fix "Fix it" below Parts
 box Order "Order" right of Parts
+box Fix "Fix it" below Parts
 end below Fix
 
 start -> Repair
@@ -132,8 +133,8 @@ A decision can have any number of exits. **(proposed)**
 ```
 start
 state Open below start
-state Closed below Open
 state Cancelled right of Open
+state Closed below Open
 end below Closed
 
 start -> Open

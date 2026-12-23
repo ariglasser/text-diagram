@@ -37,7 +37,7 @@ Bob --&gt; Alice : token
 </section>
 <section>
 <h2>You choose where things go</h2>
-<p>Use right of, left of, above, below and next to. Nothing moves on its own.</p>
+<p>Use right of, left of, above, below and next to. The order you write sets the height: a shape placed to the side never sits above what you have already written.</p>
 <div class="pair">
 <pre class="source">box A "Start"
 box B "Right" right of A
@@ -94,8 +94,8 @@ Fix -&gt; end
 <div class="pair">
 <pre class="source">start
 state Open below start
-state Closed below Open
 state Cancelled right of Open
+state Closed below Open
 end below Closed
 start -&gt; Open
 Open -&gt; Closed : done
@@ -104,8 +104,8 @@ Closed -&gt; end</pre>
 <text-diagram><pre>
 start
 state Open below start
-state Closed below Open
 state Cancelled right of Open
+state Closed below Open
 end below Closed
 start -&gt; Open
 Open -&gt; Closed : done

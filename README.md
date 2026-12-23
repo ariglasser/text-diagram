@@ -85,6 +85,8 @@ Fix -> end
 | Frames | `group Retry` ... `end Retry` |
 | Extras | `title Text`, `numbers`, `destroy`, `style name { ... }` |
 
+Writing order sets the height: `right of A` picks the column, and the shape never sits higher than the lowest shape already written.
+
 Names are single words. Shapes must be written before arrows use them. Drawing stops at the first bad line and says which one. The full rules are in [docs/syntax.md](docs/syntax.md).
 
 ## Use from JavaScript
