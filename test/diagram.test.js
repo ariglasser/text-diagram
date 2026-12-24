@@ -49,6 +49,13 @@ test('the current row is the row of the last shape', () => {
 test('horizontal starts a new row, vertical a new column', () => {
   assert.deepStrictEqual(cell(parse('box A\nbox B\nhorizontal\nbox C'), 'C'), [0, 1]);
   assert.deepStrictEqual(cell(parse('box A\nbox B below A\nvertical\nbox C'), 'C'), [1, 0]);
+  // The new row comes right under the current row, and rows below it move down.
+  const r = parse('box A\nbox B below A\nbox C below B\nbox D below C\nbox E above C\nhorizontal\nbox F\nbox G');
+  assert.deepStrictEqual([cell(r, 'E'), cell(r, 'F'), cell(r, 'G'), cell(r, 'C'), cell(r, 'D')], [[0, 1], [0, 2], [1, 2], [0, 3], [0, 4]]);
+  const v = parse('box A\nbox B\nbox C left of B\nvertical\nbox D');
+  assert.deepStrictEqual([cell(v, 'C'), cell(v, 'D'), cell(v, 'B')], [[0, 0], [1, 0], [2, 0]]);
+  const under = parse('box A\nbox B right of A\nbox C below A\nbox D above C\nhorizontal line L\nbox E');
+  assert.deepStrictEqual([cell(under, 'L')[1], cell(under, 'E')[1], cell(under, 'C')[1]], [1, 2, 3]);
   const lined = parse('box A\nhorizontal line H\nbox C');
   assert.ok(cell(lined, 'C')[1] > cell(lined, 'H')[1]);
   ok('box B\nvertical line V { height: 80px }\nbox C\nhorizontal line\nbox D');

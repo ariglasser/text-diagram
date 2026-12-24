@@ -222,8 +222,8 @@ Shapes sit on a grid of columns and rows.
 3. With no position, a shape goes one column right of the shape written last, on the current row.
 4. `right of X` and `left of X` put the shape beside X, on X's row.
 5. `below X` and `above X` put the shape under or over X. **Only `above` puts a shape higher.** Later shapes carry on from there.
-6. `horizontal` starts a new row: the next shape goes in the leftmost column, below everything.
-7. `vertical` starts a new column: the next shape goes right of everything, in the top row.
+6. `horizontal` starts a new row right under the current row. The next shape goes there, in the leftmost column, and the rows below move down one.
+7. `vertical` starts a new column right after the current column. The next shape goes there, in the top row, and the columns after it move right one.
 8. If a spot is taken, the new shape is inserted there, and the shapes already there move one step along, in the direction of the position.
 9. The grid is shared. Each row is as tall as its tallest shape, and each column as wide as its widest shape, so shapes on one row line up.
 10. `between X and Y` centres the shape halfway between X and Y, at its own size. It may overlap shapes in the middle.
@@ -263,8 +263,9 @@ A note needs a label. It goes in the first case that fits:
 ### 14. Title and dividers
 
 1. `title` shows its label centred above the diagram, and takes no place in the grid.
-2. `horizontal line` spans the diagram, or the group it is in. `vertical line` spans the full height. `width` and `height` shorten them.
-3. With lifelines, `horizontal line` goes across at the current point in time.
+2. `horizontal line` goes in its own row, right under the current row, and the next shape goes in the row after it. `vertical line` does the same with columns.
+3. `horizontal line` spans the diagram, or the group it is in. `vertical line` spans the full height. `width` and `height` shorten them.
+4. With lifelines, `horizontal line` goes across at the current point in time.
 
 ### 15. Not supported
 

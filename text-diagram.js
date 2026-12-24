@@ -227,6 +227,19 @@
       n.col = col; n.row = row;
     }
 
+    // Makes row r (or column c) empty, by moving everything from there on one step
+    // down (or right). A new row or column always comes right after the current one.
+    function openRow(r) {
+      if (d.nodes.some(function (o) { return o.row === r; })) d.nodes.forEach(function (o) { if (o.row >= r) o.row++; });
+      relife();
+      return r;
+    }
+    function openCol(c) {
+      if (d.nodes.some(function (o) { return o.col === c; })) d.nodes.forEach(function (o) { if (o.col >= c) o.col++; });
+      return c;
+    }
+    function relife() { if (d.lifeRow !== null && lifelines()[0]) d.lifeRow = lifelines()[0].row; }
+
     function addShape(n, pos) {
       if (!pos && pendingPos && n.shape !== 'lifeline') pos = pendingPos;
       pendingPos = null;
@@ -252,9 +265,9 @@
       } else if (!d.nodes.length) {
         place(n, 0, 0);
       } else if (newCol) {
-        place(n, Math.max.apply(null, cols()) + 1, Math.min.apply(null, rows()));
-      } else if (newRow || !prev) {
-        place(n, Math.min.apply(null, cols()), Math.max.apply(null, rows()) + 1);
+        place(n, openCol(prev.col + 1), Math.min.apply(null, rows()));
+      } else if (newRow) {
+        place(n, Math.min.apply(null, cols()), openRow(prev.row + 1));
       } else {
         // The current row is the row of the shape written last.
         place(n, prev.col + 1, prev.row, 'right');
@@ -390,8 +403,9 @@
             event({ kind: 'divider', style: opt.style, group: open[open.length - 1] || null });
           } else if (m[2]) {
             var hl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'horizontal', label: '' };
-            place(hl, d.nodes.length ? Math.min.apply(null, cols()) : 0, d.nodes.length ? Math.max.apply(null, rows()) + 1 : 0);
+            place(hl, prev ? Math.min.apply(null, cols()) : 0, prev ? openRow(prev.row + 1) : 0);
             d.nodes.push(hl);
+            prev = hl;
             if (lname) d.byName.set(lname, hl);
             hl.group = open[open.length - 1] || null;
             inGroups('nodes', hl);
@@ -400,8 +414,9 @@
         } else {
           if (m[2]) {
             var vl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'vertical', label: '' };
-            place(vl, d.nodes.length ? Math.max.apply(null, cols()) + 1 : 0, d.nodes.length ? Math.min.apply(null, rows()) : 0);
+            place(vl, prev ? openCol(prev.col + 1) : 0, prev ? Math.min.apply(null, rows()) : 0);
             d.nodes.push(vl);
+            prev = vl;
             if (lname) d.byName.set(lname, vl);
             inGroups('nodes', vl);
           }

@@ -55,7 +55,7 @@ note "both" over A and B
 
 1. With no position, a shape goes right of the shape written last, on its row.
 2. Only `above` puts a shape higher.
-3. `horizontal` starts a new row and `vertical` a new column. Add `line` to draw the divider:
+3. `horizontal` starts a new row right under the current row, and `vertical` a new column right after the current column. What was there moves along. Add `line` to draw the divider:
 
 ```
 box A
