@@ -18,7 +18,7 @@ test('flow, state and class examples draw', () => {
 });
 
 test('sequence with every lifeline feature draws', () => {
-  ok('title Login\nnumbers\nlifeline Alice\nparticipant Bob\ngroup Retry\n  Alice ->+ Bob : login\n  group Check\n    Bob -> Bob : verify\n  end Check\n  note "checks password"\n  Bob -->- Alice : token\nend Retry\nlifeline Extra right of Alice\nAlice ->> Extra : log\nline\nnote "below" below\nnew row\nnote "far left"\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\ndestroy "gone" below Bob { color: blue }\ndestroy');
+  ok('title Login\nnumbers\nlifeline Alice\nparticipant Bob\ngroup Retry\n  Alice ->+ Bob : login\n  group Check\n    Bob -> Bob : verify\n  end Check\n  note "checks password"\n  Bob -->- Alice : token\nend Retry\nlifeline Extra right of Alice\nAlice ->> Extra : log\nhorizontal\nnote "below" below\nnew row\nnote "far left"\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\ndestroy "gone" below Bob { color: blue }\ndestroy');
 });
 
 test('an occupied spot pushes the others aside', () => {
@@ -53,10 +53,10 @@ test('the script can be put inline in a page', () => {
   assert.doesNotMatch(src, /<\/script|<!--/i);
 });
 
-test('divider lines accept the direction on either side of the position', () => {
-  for (const src of ['line vertical right of B { height: 80px }', 'line V right of B vertical']) {
-    ok('box B\n' + src);
-  }
+test('horizontal and vertical lines replace the line shape', () => {
+  ok('box B\nvertical V right of B { height: 80px }\nhorizontal below B\nhorizontal H');
+  ok('lifeline A\nhorizontal');
+  assert.match(render('line').error.message, /horizontal/);
 });
 
 test('writing order sets the height of shapes placed sideways', () => {

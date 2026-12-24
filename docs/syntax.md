@@ -30,7 +30,8 @@ shape Name ["Label"] [position] [{ style }]
 | `end` | Ringed dot |
 | `lifeline` | Participant box with a dashed line down |
 | `note` | Comment box |
-| `line` | Free-standing divider, see section 13 |
+| `horizontal` | Horizontal divider line, see section 13 |
+| `vertical` | Vertical divider line, see section 13 |
 | `destroy` | Cross that ends a lifeline, see section 9 |
 
 `start` and `end` need no name. Their names are `start` and `end`.
@@ -269,18 +270,19 @@ Hebrew and right-to-left text are not supported.
 ## 13. Divider lines
 
 ```
-line [Name] [position] [horizontal|vertical] [{ style }]
+horizontal [Name] [position] [{ style }]
+vertical [Name] [position] [{ style }]
 ```
 
 ```
 box A "Start"
-line Split below A
+horizontal Split below A
 box B "Next" below Split
-line vertical right of B { height: 80px; border-style: dashed }
+vertical right of B { height: 80px; border-style: dashed }
 ```
 
-1. The name is optional. It cannot be a position word, `horizontal` or `vertical`.
-2. The default is `horizontal`. The word may come before or after the position.
+1. The name is optional. It cannot be a position word.
+2. There is no `line` shape: write `horizontal` or `vertical`.
 3. A line stretches across the whole diagram, or across the group it is in. Set `width` (horizontal) or `height` (vertical) to shorten it.
 4. A horizontal line with no position goes below everything written before it.
 

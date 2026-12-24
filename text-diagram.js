@@ -7,7 +7,7 @@
   'use strict';
 
   var NAME = '[\\p{L}\\p{N}_]+';
-  var SHAPES = ['box', 'circle', 'decision', 'state', 'class', 'start', 'end', 'lifeline', 'participant', 'note', 'line', 'destroy'];
+  var SHAPES = ['box', 'circle', 'decision', 'state', 'class', 'start', 'end', 'lifeline', 'participant', 'note', 'horizontal', 'vertical', 'destroy'];
   var ARROW_RE = new RegExp('^(' + NAME + ')(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')(?:\\s+via\\s+(left|right|top|bottom))?\\s*(?::\\s*(.*))?$', 'u');
   var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')\\s*(?::\\s*(.*))?$', 'u');
   var WORDS = { calls: '->', replies: '-->', sends: '->>' };
@@ -257,8 +257,9 @@
       }
 
       var word = text.split(/\s+/)[0];
+      if (word === 'line') fail('Write "horizontal" or "vertical" instead of "line"');
       if (SHAPES.indexOf(word) < 0) fail('Cannot read this line');
-      var shape = word === 'participant' ? 'lifeline' : word;
+      var shape = word === 'participant' ? 'lifeline' : word === 'horizontal' || word === 'vertical' ? 'line' : word;
       var rest = text.slice(word.length).trim();
       var label = null;
       var q = rest.match(/"([^"]*)"/);
@@ -281,15 +282,10 @@
         return;
       }
 
-      var name = null, orientation = 'horizontal';
+      var name = null, orientation = word === 'vertical' ? 'vertical' : 'horizontal';
       if (shape === 'start' || shape === 'end') {
         name = shape;
       } else {
-        // "horizontal" or "vertical" may come before or after the position.
-        if (shape === 'line' && (m = rest.match(/(?:^|\s)(horizontal|vertical)(?=\s|$)/))) {
-          orientation = m[1];
-          rest = (rest.slice(0, m.index) + rest.slice(m.index + m[0].length)).trim();
-        }
         var first = rest.split(/\s+/)[0];
         var isPosition = RESERVED.indexOf(first) >= 0;
         if (first && !(shape === 'line' && isPosition)) {
