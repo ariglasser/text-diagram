@@ -6,6 +6,8 @@ Sequence, flow, state and simple class diagrams from plain text. **You** say whe
 - A terminal viewer, `tdview`: shows a Markdown file in iTerm2 with its diagrams as pictures.
 - Works in [Claude artifacts](docs/claude-artifacts.md).
 
+Syntax: [by example](docs/syntax.md) · [exact rules](RULES.md) · [feature tour](https://ariglasser.github.io/text-diagram/)
+
 ## Quick start: a web page
 
 1. Download [`text-diagram.js`](text-diagram.js) and put it next to your page.
