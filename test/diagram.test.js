@@ -128,3 +128,17 @@ test('via sets each end on its own', () => {
   assert.deepStrictEqual(r.last, [r.b.x - r.b.w / 2, r.b.y]);
   assert.deepStrictEqual(r.first, [r.a.x + r.a.w / 2, r.a.y]);
 });
+
+test('arrows can have a name that notes refer to', () => {
+  const d = parse('box A\nbox B\nA -> B Go "go" below\nbox C below A\nnote "by the arrow" right of Go\nA extends C Is "is a"');
+  assert.strictEqual(d.error, null, JSON.stringify(d.error));
+  assert.strictEqual(d.edges[0].label, 'go');
+  assert.strictEqual(d.edges[0].notes.length, 1);
+  assert.strictEqual(d.edges[1].label, 'is a');
+  const s = parse('lifeline P\nlifeline Q\nP -> Q Hi "hi"\nQ -> P "back"\nnote "on hi" left of Hi');
+  assert.strictEqual(s.error, null);
+  assert.strictEqual(s.timeline.find((e) => e.kind === 'note').msg.label, 'hi');
+  assert.match(render('box A\nbox B\nA -> B Go\nbox Go').error.message, /already used/);
+  assert.match(render('box A\nbox B\nA -> B Go\nbox C right of Go').error.message, /is an arrow/);
+  assert.strictEqual(parse('box A\nbox B\nA -> B via top "x" below').edges[0].where, 'below');
+});

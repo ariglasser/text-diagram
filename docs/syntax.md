@@ -62,6 +62,7 @@ A -> B
 A -> B "label"
 A -> B "label" below
 A via bottom -> B via top "label"
+A -> B Login "login"
 A -> B "label" { border-color: #c00 }
 A -> B : label
 ```
@@ -90,7 +91,7 @@ Bob replies Alice : token
 Alice sends Bob : log it
 ```
 
-The label goes in quotes, then `above` or `below`. `: label` is the older form and still works.
+An arrow may have a name before its label, so a note can refer to it: `note "checks" right of Login`. The label goes in quotes, then `above` or `below`. `: label` is the older form and still works.
 
 Arrows route around shapes. `via left`, `via right`, `via top` or `via bottom` after either name chooses the side the arrow leaves or arrives at.
 

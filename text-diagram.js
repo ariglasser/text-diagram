@@ -11,8 +11,9 @@
   // An arrow line has the same shape as a shape line: the arrow, then "Label", then a position.
   var SIDE = '(?:\\s+via\\s+(left|right|top|bottom))?';
   var LABEL = '(?:\\s*"([^"]*)"(?:\\s+(above|below))?)?\\s*(?::\\s*(.*))?$';
-  var ARROW_RE = new RegExp('^(' + NAME + ')' + SIDE + '(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')' + SIDE + LABEL, 'u');
-  var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')' + LABEL, 'u');
+  var ARROW_NAME = '(?:\\s+(?!(?:via|above|below)(?![\\p{L}\\p{N}_]))(' + NAME + '))?';
+  var ARROW_RE = new RegExp('^(' + NAME + ')' + SIDE + '(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')' + SIDE + ARROW_NAME + LABEL, 'u');
+  var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')' + ARROW_NAME + LABEL, 'u');
   function arrowLabel(quoted, colon) {
     if (quoted !== undefined && colon !== undefined) fail('Give the label in quotes or after ":", not both');
     return quoted !== undefined ? quoted : colon || '';
@@ -91,12 +92,19 @@
     var prev = null;      // last placed grid shape
     var lastArrow = null; // edge or timeline message
     var lastClass = null;
+    var arrows = new Map(); // named arrows
+    function nameArrow(name, e) {
+      if (!name) return;
+      if (d.byName.has(name) || arrows.has(name)) fail('"' + name + '" is already used');
+      arrows.set(name, e);
+    }
     var newRow = false;
     var seq = 0;
 
     function lifelines() { return d.nodes.filter(function (n) { return n.shape === 'lifeline'; }); }
     function node(name) {
       var n = d.byName.get(name);
+      if (!n && arrows.has(name)) fail('"' + name + '" is an arrow. Only a note can be placed by an arrow');
       if (!n) fail('"' + name + '" has not been written yet');
       return n;
     }
@@ -195,8 +203,22 @@
       lastArrow = e;
     }
 
+    function attach(note, arrow) {
+      if (arrow.kind === 'msg') {
+        note.msg = arrow;
+        if (note.dir === 'above') arrow.above.push(note);
+        else event(note);
+      } else {
+        arrow.notes.push(note);
+      }
+    }
+
     function addNote(label, pos, style) {
       var note = { kind: 'note', shape: 'note', label: label, style: style, dir: pos && pos.dir };
+      if (pos && pos.target && arrows.has(pos.target)) {
+        attach(note, arrows.get(pos.target));
+        return;
+      }
       var target = pos && pos.target ? node(pos.target) : null;
       var seqMode = lifelines().length > 0;
       if (target && target.shape === 'lifeline' && pos.target2) {
@@ -214,13 +236,7 @@
         newRow = false;
         event(note);
       } else if (lastArrow && !newRow) {
-        if (lastArrow.kind === 'msg') {
-          note.msg = lastArrow;
-          if (note.dir === 'above') lastArrow.above.push(note);
-          else event(note);
-        } else {
-          lastArrow.notes.push(note);
-        }
+        attach(note, lastArrow);
       } else if (seqMode) {
         note.life = lifelines()[lifelines().length - 1];
         note.dir = note.dir || 'right';
@@ -274,15 +290,17 @@
       var text = split.text, style = split.style;
 
       if ((m = text.match(ARROW_RE))) {
-        addArrow(m[1], m[2], m[3] || WORDS[m[5]], m[4], m[6], m[7], arrowLabel(m[8], m[10]), m[9], style);
+        addArrow(m[1], m[2], m[3] || WORDS[m[5]], m[4], m[6], m[7], arrowLabel(m[9], m[11]), m[10], style);
+        nameArrow(m[8], lastArrow);
         return;
       }
       if ((m = text.match(REL_RE))) {
         var from = node(m[1]), to = node(m[3]);
-        var rel = { from: from, to: to, type: m[2], label: arrowLabel(m[4], m[6]), where: m[5] || null, style: style, notes: [], above: [], relation: true };
+        var rel = { from: from, to: to, type: m[2], label: arrowLabel(m[5], m[7]), where: m[6] || null, style: style, notes: [], above: [], relation: true };
         d.edges.push(rel);
         inGroups('edges', rel);
         lastArrow = rel;
+        nameArrow(m[4], rel);
         return;
       }
 
@@ -326,7 +344,7 @@
           fail('A ' + word + ' needs a name');
         }
       }
-      if (name && d.byName.has(name)) fail('"' + name + '" is already used');
+      if (name && (d.byName.has(name) || arrows.has(name))) fail('"' + name + '" is already used');
       var n = {
         shape: shape, name: name, style: style, members: [], orientation: orientation,
         label: label !== null ? label : (shape === 'start' || shape === 'end' || shape === 'line') ? '' : name

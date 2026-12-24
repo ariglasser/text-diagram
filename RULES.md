@@ -9,19 +9,30 @@ This file states precisely what `text-diagram.js` accepts and where it places th
 3. A blank line does nothing.
 4. A line whose first character is `#` is a comment. Class members are the one exception (section 9).
 5. Drawing stops at the first line that cannot be read. Everything above it is drawn, and the error gives that line's number.
-6. A line that draws something has one of these forms. Square brackets mark optional parts. `shape` stands for a shape word such as `box`, `line` for `horizontalline` or `verticalline`, and `arrow` for an arrow such as `->`:
+6. A line that draws something has one of these forms. Square brackets mark optional parts:
 
 ```
 shape [Name] ["Label"] [position] [{ style }]
 line [Name] [position] [{ style }]
-A [via side] arrow B [via side] ["Label"] [position] [{ style }]
+A [via side] arrow B [via side] [Name] ["Label"] [position] [{ style }]
 ```
+
+Where:
+
+1. `shape` is `box`, `circle`, `decision`, `state`, `class`, `lifeline`, `participant`, `start`, `end`, `note` or `destroy`.
+2. `line` is `horizontalline` or `verticalline`.
+3. `arrow` is `->`, `-->`, `->>`, `<->`, `<<->>`, `--` or `-.-`, or the word `calls`, `replies` or `sends`.
+4. `A` and `B` are names of shapes already written.
+5. `Name` is one word of letters, digits or underscores, used by no other shape or arrow.
+6. `side` is `left`, `right`, `top` or `bottom`. After `A`, it is the side the arrow leaves A from. After `B`, it is the side the arrow arrives at B. Without it, that end picks the best side.
+7. `position` for a shape or line is `right of X`, `left of X`, `above X`, `below X`, `next to X`, `between X and Y` or `over X [and Y]`. For an arrow, it is `above` or `below`, and places the label.
+8. `style` is settings in braces, such as `{ background: #fdd; border-style: dashed }`.
 
 ### Names
 
 1. A name is one or more letters, digits or underscores, in any alphabet. Examples: `A`, `Repair`, `step_2`.
 2. Names are case sensitive: `A` and `a` are different shapes.
-3. Each name can be used once.
+3. Each name can be used once, by one shape or one arrow.
 4. A shape must be written before anything refers to it.
 5. A group cannot be named `left`, `right`, `above`, `below`, `next`, `over` or `between`.
 
@@ -140,7 +151,7 @@ Shapes sit on a grid of columns and rows. Columns are as wide as their widest sh
 ## 5. Arrows
 
 ```
-A [via side] arrow B [via side] ["Label"] [position] [{ style }]
+A [via side] arrow B [via side] [Name] ["Label"] [position] [{ style }]
 ```
 
 | Arrow | Line | Head |
@@ -160,6 +171,7 @@ A [via side] arrow B [via side] ["Label"] [position] [{ style }]
 5. `+` and `-` directly after a symbol start or end activation bars (section 6). They only work between two lifelines.
 6. The label follows the rules in section 1, under Labels.
 7. Between two lifelines, an arrow is a message (section 6). Otherwise it is routed around shapes on the grid.
+8. An arrow's name cannot be `via`, `above` or `below`. Only a note can be placed by an arrow's name (section 7). Using it in any other position is an error.
 
 ## 6. Lifelines and messages
 
@@ -178,11 +190,12 @@ A [via side] arrow B [via side] ["Label"] [position] [{ style }]
 A note goes in the first case that fits:
 
 1. **It names lifelines:** `note "text" over A and B` spans both, at the current point in time. `between A and B` centres it there without stretching. With one lifeline, as in `right of A` or `left of A`, it sits beside that lifeline at the current point.
-2. **It names a grid shape:** it is placed like any other shape (section 4).
-3. **After `new row`, in a diagram with lifelines:** on its own line, at the far left.
-4. **Just after an arrow:** beside it. For a message, it goes right of the message, or left with `left`. With `above` it goes above the message, and with `below` underneath. For an arrow on the grid, it sits by the arrow's label.
-5. **Otherwise, in a diagram with lifelines:** right of the last lifeline.
-6. **Otherwise:** placed like a shape with no position.
+2. **It names an arrow**, as in `note "text" right of Login`: it goes by that arrow as rule 5 describes, as if written just after it. For a message, `below` is the exception, and puts the note at the point in time where it is written.
+3. **It names a grid shape:** it is placed like any other shape (section 4).
+4. **After `new row`, in a diagram with lifelines:** on its own line, at the far left.
+5. **Just after an arrow:** beside it. For a message, it goes right of the message, or left with `left`. With `above` it goes above the message, and with `below` underneath. For an arrow on the grid, it sits by the arrow's label.
+6. **Otherwise, in a diagram with lifelines:** right of the last lifeline.
+7. **Otherwise:** placed like a shape with no position.
 
 ## 8. Groups
 
