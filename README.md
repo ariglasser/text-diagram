@@ -78,7 +78,7 @@ Fix -> end
 | You want | Write |
 |---|---|
 | Shapes | `box` `circle` `decision` `state` `class` `start` `end` `lifeline` `note` `horizontal` `vertical` |
-| Positions | `right of A` `left of A` `above A` `below A` `next to A`, or `new row` |
+| Positions | `right of A` `left of A` `above A` `below A` `next to A` `between A and B` `over A and B`, or `new row` |
 | Arrows | `->` `-->` `->>` `<->` `<<->>`, lines `--` `-.-` |
 | Words | `A calls B`, `B replies A`, `A sends B` |
 | Activation bars | `A ->+ B`, then `B -->- A` |
@@ -87,7 +87,7 @@ Fix -> end
 
 Writing order sets the height: `right of A` picks the column, and the shape never sits higher than the lowest shape already written.
 
-Names are single words. Shapes must be written before arrows use them. Drawing stops at the first bad line and says which one. The full rules are in [docs/syntax.md](docs/syntax.md).
+Names are single words. Shapes must be written before arrows use them. Drawing stops at the first bad line and says which one. Examples are in [docs/syntax.md](docs/syntax.md), and the exact rules in [RULES.md](RULES.md).
 
 ## Use from JavaScript
 

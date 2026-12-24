@@ -58,6 +58,54 @@ B -&gt; D
 </div>
 </section>
 <section>
+<h2>Between and over</h2>
+<p>between puts a shape halfway between two others. over covers them. Neither takes a place in the grid.</p>
+<div class="pair">
+<pre class="source">box A "Office"
+box B "Cloud" right of A
+box C "Home" right of B
+box D "Laptop" below A
+box E "Phone" below C
+circle S "Sync" between D and E
+D -&gt; S
+S -&gt; E
+note "new" over C</pre>
+<text-diagram><pre>
+box A "Office"
+box B "Cloud" right of A
+box C "Home" right of B
+box D "Laptop" below A
+box E "Phone" below C
+circle S "Sync" between D and E
+D -&gt; S
+S -&gt; E
+note "new" over C
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Notes over lifelines</h2>
+<p>A note over two lifelines spans them. between centres it.</p>
+<div class="pair">
+<pre class="source">lifeline Alice
+lifeline Bob
+lifeline Carol
+Alice -&gt; Bob : hello
+note "everyone agrees" over Alice and Carol
+Bob -&gt; Carol : pass it on
+note "in transit" between Alice and Bob</pre>
+<text-diagram><pre>
+lifeline Alice
+lifeline Bob
+lifeline Carol
+Alice -&gt; Bob : hello
+note "everyone agrees" over Alice and Carol
+Bob -&gt; Carol : pass it on
+note "in transit" between Alice and Bob
+</pre></text-diagram>
+</div>
+</section>
+<section>
 <h2>Flow diagrams</h2>
 <p>Decisions can have labelled exits.</p>
 <div class="pair">

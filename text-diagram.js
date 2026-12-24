@@ -11,7 +11,7 @@
   var ARROW_RE = new RegExp('^(' + NAME + ')(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')(?:\\s+via\\s+(left|right|top|bottom))?\\s*(?::\\s*(.*))?$', 'u');
   var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')\\s*(?::\\s*(.*))?$', 'u');
   var WORDS = { calls: '->', replies: '-->', sends: '->>' };
-  var RESERVED = ['left', 'right', 'above', 'below', 'next'];
+  var RESERVED = ['left', 'right', 'above', 'below', 'next', 'over', 'between'];
   var CSS = { background: 'fill', 'border-color': 'stroke', 'border-width': 'stroke-width' };
   var ALLOWED = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'opacity', 'fill-opacity',
     'stroke-opacity', 'font-size', 'font-weight', 'font-style', 'font-family', 'rx', 'ry', 'color', 'width', 'height'];
@@ -63,6 +63,11 @@
 
   function position(text) {
     if (!text) return null;
+    var o = text.match(new RegExp('^(over|between)\\s+(' + NAME + ')(?:\\s+(?:and\\s+)?(' + NAME + '))?$', 'u'));
+    if (o) {
+      if (o[1] === 'between' && !o[3]) fail('between needs two shapes, such as "between A and B"');
+      return { dir: o[1], target: o[2], target2: o[3] || o[2] };
+    }
     var m = text.match(new RegExp('^(?:(right|left)\\s+of|(above|below)|(next)\\s+to)\\s+(' + NAME + ')$', 'u'));
     if (m) return { dir: m[1] || m[2] || m[3], target: m[4] };
     if (/^(left|right|above|below)$/.test(text)) return { dir: text, target: null };
@@ -71,7 +76,7 @@
 
   function parse(source) {
     var d = {
-      nodes: [], byName: new Map(), edges: [], timeline: [], groups: [], title: null, numbers: false,
+      nodes: [], floats: [], byName: new Map(), edges: [], timeline: [], groups: [], title: null, numbers: false,
       error: null, lifeRow: null
     };
     var styles = Object.create(null);
@@ -121,10 +126,22 @@
         }, row);
       };
       if (pos && !pos.target) fail('A position needs a shape name, such as "' + pos.dir + ' of A"');
+      // over and between float above the grid: they take no place in it.
+      if (pos && (pos.dir === 'over' || pos.dir === 'between')) {
+        if (n.shape === 'lifeline') fail('A lifeline cannot be ' + pos.dir + ' other shapes');
+        n.float = { dir: pos.dir, a: node(pos.target), b: node(pos.target2) };
+        newRow = false;
+        d.floats.push(n);
+        if (n.name) d.byName.set(n.name, n);
+        inGroups('nodes', n);
+        return;
+      }
+      if (pos && node(pos.target).float) fail('"' + pos.target + '" is over or between other shapes, so nothing can be placed beside it');
       if (pos) {
         var t = node(pos.target);
         if (pos.dir === 'next') {
-          var spots = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2]];
+          // Never upward: only an explicit "above" puts a shape higher.
+          var spots = [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1], [2, 0], [-2, 0], [0, 2]];
           var s = spots.find(function (p) { return free(t.col + p[0], t.row + p[1]); }) || [1, 0];
           place(n, t.col + s[0], t.row + s[1], 'right');
         } else {
@@ -174,7 +191,12 @@
       var note = { kind: 'note', shape: 'note', label: label, style: style, dir: pos && pos.dir };
       var target = pos && pos.target ? node(pos.target) : null;
       var seqMode = lifelines().length > 0;
-      if (target && target.shape === 'lifeline') {
+      if (target && target.shape === 'lifeline' && pos.target2) {
+        var other = node(pos.target2);
+        if (other.shape !== 'lifeline') fail('A note ' + pos.dir + ' a lifeline can name only lifelines');
+        note.span = [target, other];
+        event(note);
+      } else if (target && target.shape === 'lifeline') {
         note.life = target;
         event(note);
       } else if (target) {
@@ -375,21 +397,24 @@
   }
 
   function Canvas() {
-    this.layers = { back: [], lines: [], shapes: [], text: [] };
+    this.layers = { back: [], lines: [], shapes: [], text: [], top: [] };
+    this.topMode = false;
     this.box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
   }
+  // Shapes that are over or between others go in a layer above all text.
+  Canvas.prototype.at = function (layer) { return this.topMode ? 'top' : layer; };
   Canvas.prototype.grow = function (x, y) {
     var b = this.box;
     b.x1 = Math.min(b.x1, x); b.y1 = Math.min(b.y1, y); b.x2 = Math.max(b.x2, x); b.y2 = Math.max(b.y2, y);
   };
   Canvas.prototype.rect = function (layer, x, y, w, h, base, style) {
     this.grow(x, y); this.grow(x + w, y + h);
-    this.layers[layer].push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"' + attrs(base, style) + '/>');
+    this.layers[this.at(layer)].push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"' + attrs(base, style) + '/>');
   };
   Canvas.prototype.path = function (layer, d, points, base, style) {
     var self = this;
     points.forEach(function (p) { self.grow(p[0], p[1]); });
-    this.layers[layer].push('<path d="' + d + '"' + attrs(base, style) + '/>');
+    this.layers[this.at(layer)].push('<path d="' + d + '"' + attrs(base, style) + '/>');
   };
   Canvas.prototype.line = function (layer, pts, base, style) {
     this.path(layer, pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0] + ' ' + p[1]; }).join(' '), pts,
@@ -408,7 +433,7 @@
     var head = Object.keys(a).map(function (k) { return ' ' + k + '="' + esc(a[k]) + '"'; }).join('');
     var self = this;
     ls.forEach(function (l, i) {
-      self.layers.text.push('<text x="' + x + '" y="' + (top + i * 17 + 13) + '"' + head + '>' + esc(l) + '</text>');
+      self.layers[self.at('text')].push('<text x="' + x + '" y="' + (top + i * 17 + 13) + '"' + head + '>' + esc(l) + '</text>');
     });
   };
 
@@ -427,8 +452,8 @@
     if (n.shape === 'circle' || n.shape === 'start' || n.shape === 'end') {
       c.grow(x, y); c.grow(x + n.w, y + n.h);
       var fill = n.shape === 'start' ? { fill: '#222', stroke: '#222' } : base;
-      c.layers.shapes.push('<circle cx="' + n.x + '" cy="' + n.y + '" r="' + n.w / 2 + '"' + attrs(fill, n.style) + '/>');
-      if (n.shape === 'end') c.layers.shapes.push('<circle cx="' + n.x + '" cy="' + n.y + '" r="6"' + attrs({ fill: (n.style && n.style.stroke) || '#222' }) + '/>');
+      c.layers[c.at('shapes')].push('<circle cx="' + n.x + '" cy="' + n.y + '" r="' + n.w / 2 + '"' + attrs(fill, n.style) + '/>');
+      if (n.shape === 'end') c.layers[c.at('shapes')].push('<circle cx="' + n.x + '" cy="' + n.y + '" r="6"' + attrs({ fill: (n.style && n.style.stroke) || '#222' }) + '/>');
       c.text(n.x, n.y, n.label, 'middle', n.style);
       return;
     }
@@ -620,7 +645,7 @@
         var i = Math.min(ev.from.ci, ev.to.ci), j = Math.max(ev.from.ci, ev.to.ci);
         if (i === j) { if (j + 1 < cols.length) need(j, j + 1, textWidth(ev.shown) + 56); }
         else need(i, j, textWidth(ev.shown) + 36);
-      } else if (ev.kind === 'note' && !ev.farLeft) {
+      } else if (ev.kind === 'note' && !ev.farLeft && !ev.span) {
         var at = ev.msg ? Math.max(ev.msg.from.ci, ev.msg.to.ci) : ev.life.ci;
         var side = ev.dir || 'right';
         if (ev.msg && side !== 'right' && side !== 'left') return;
@@ -686,10 +711,22 @@
       n.x = cx[n.ci];
       n.y = n.shape === 'lifeline' && n.mid !== null && n.mid !== undefined ? n.mid : cy[n.ri];
     });
+    d.floats.forEach(function (n) {
+      size(n);
+      var a = n.float.a, b = n.float.b;
+      n.x = (a.x + b.x) / 2; n.y = (a.y + b.y) / 2;
+      if (n.float.dir === 'over') {
+        var l = Math.min(a.x - a.w / 2, b.x - b.w / 2), r = Math.max(a.x + a.w / 2, b.x + b.w / 2);
+        n.w = Math.max(n.w, r - l); n.x = (l + r) / 2;
+      }
+    });
 
     // Shapes, and grid arrows between them.
     d.nodes.forEach(function (n) { if (n.shape !== 'line') drawNode(c, n); });
-    var solid = d.nodes.filter(function (n) { return n.shape !== 'line'; });
+    c.topMode = true;
+    d.floats.forEach(function (n) { if (n.shape !== 'line') drawNode(c, n); });
+    c.topMode = false;
+    var solid = d.nodes.concat(d.floats).filter(function (n) { return n.shape !== 'line'; });
     var used = [];
     var bounds = solid.length ? Object.assign({}, c.box) : { x1: 0, y1: 0, x2: 0, y2: 0 };
     d.edges.forEach(function (e) {
@@ -746,6 +783,12 @@
       } else if (ev.kind === 'note') {
         var lo = ev.msg ? Math.min(ev.msg.from.x, ev.msg.to.x) : ev.life && ev.life.x;
         var hi = ev.msg ? Math.max(ev.msg.from.x, ev.msg.to.x) : ev.life && ev.life.x;
+        if (ev.span) {
+          lo = Math.min(ev.span[0].x, ev.span[1].x); hi = Math.max(ev.span[0].x, ev.span[1].x);
+          if (ev.dir === 'over') ev.w = Math.max(ev.w, hi - lo + 40);
+          drawNote(c, ev, (lo + hi) / 2 - ev.w / 2, ev.ny);
+          return;
+        }
         var side = ev.dir || (ev.farLeft ? 'far' : 'right');
         var nx = side === 'far' ? spanLeft : side === 'right' ? hi + 12 : side === 'left' ? lo - ev.w - 12 : (lo + hi) / 2 - ev.w / 2;
         if (ev.msg && ev.msg.from === ev.msg.to && side === 'right') nx = hi + 52 + textWidth(ev.msg.shown);
@@ -784,7 +827,8 @@
           if (ev.from === ev.to) add(ev.from.x, null, ev.from.x + 44 + textWidth(ev.shown), null);
         } else if (ev.kind === 'note' || ev.kind === 'destroy') {
           timed = true;
-          var life = ev.life || ev.msg.to;
+          var life = ev.life || (ev.span ? ev.span[1] : ev.msg.to);
+          if (ev.span) add(ev.span[0].x, null, ev.span[0].x, null);
           add(life.x, null, life.x, null);
         }
       });
@@ -811,7 +855,7 @@
       c.line('lines', [[x1, at], [x2, at]], {}, style);
     }
     d.timeline.forEach(function (ev) { if (ev.kind === 'divider') divider(ev.y, ev.group, ev.style); });
-    d.nodes.forEach(function (n) {
+    d.nodes.concat(d.floats).forEach(function (n) {
       if (n.shape !== 'line') return;
       if (n.orientation === 'horizontal') { divider(n.y, n.group, n.style); return; }
       var y1 = full.y1, y2 = full.y2;
@@ -834,7 +878,7 @@
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="' + [x, y, w, h].join(' ') +
       '" font-family="Helvetica, Arial, sans-serif" font-size="14">' +
       '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#fff"/>' +
-      c.layers.back.join('') + c.layers.lines.join('') + c.layers.shapes.join('') + c.layers.text.join('') + '</svg>';
+      c.layers.back.join('') + c.layers.lines.join('') + c.layers.shapes.join('') + c.layers.text.join('') + c.layers.top.join('') + '</svg>';
     return { svg: svg, width: w, height: h, error: d.error };
   }
 
@@ -895,7 +939,7 @@
     });
   }
 
-  var api = { parse: parse, render: render };
+  var api = { parse: parse, layout: layout, render: render };
   root.TextDiagram = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   define();

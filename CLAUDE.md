@@ -4,7 +4,7 @@
 A web component, `<text-diagram>`, that turns text into sequence, flow, state and simple class diagrams. It is wanted because the author controls placement, which Mermaid does not give.
 
 ## Read first
-`docs/syntax.md`. Every command follows one pattern: shape, name, label, position, then CSS in braces. Web Sequence Diagrams is inspiration for features, not for syntax.
+`RULES.md` for the exact rules, and `docs/syntax.md` for examples. Every command follows one pattern: shape, name, label, position, then CSS in braces. Web Sequence Diagrams is inspiration for features, not for syntax.
 
 ## Agreed
 1. SVG output, drawn in the browser. No server.

@@ -45,12 +45,15 @@ shape Name ["Label"] [position] [{ style }]
 | `above A` | Above A |
 | `below A` | Below A |
 | `next to A` | In the nearest free spot beside A |
+| `between A and B` | Halfway between A and B, at their level. It may overlap shapes in the middle |
+| `over A and B` | On top of A and B, at their level, stretched to cover both. `over A` covers A alone |
 
-1. Refer only to shapes already written.
-2. A shape with no position goes to the right of the previous one.
-3. `new row` on its own line starts the next shapes underneath.
-4. Writing order sets the height. `right of`, `left of` and the default pick the column; the shape never sits higher than the lowest shape already written. To put it level with a shape, write it before going further down. Notes, lines and lifelines are not affected.
-5. A new shape placed in an occupied spot pushes the others aside to make room. This applies to all shapes, including lifelines.
+1. Refer only to shapes already written. `and` between the two names may be left out.
+2. `over` and `between` take no place in the grid, so nothing can be placed beside such a shape. Arrows can still reach it. They are drawn on top of everything else. To put something in the row above, write `above`.
+3. A shape with no position goes to the right of the previous one.
+4. `new row` on its own line starts the next shapes underneath.
+5. Writing order sets the height. `right of`, `left of` and the default pick the column; the shape never sits higher than the lowest shape already written. To put it level with a shape, write it before going further down. Notes, lines and lifelines are not affected.
+6. A new shape placed in an occupied spot pushes the others aside to make room. This applies to all shapes, including lifelines.
 
 ## 4. Arrows and lines
 
@@ -200,6 +203,7 @@ A note follows the same pattern as other shapes. Arrows do not need names.
 2. `left`, `below` or `above` with no target refers to that same arrow.
 3. `new row` before a note puts it on its own row, starting at the far left.
 4. A note can also go `above`, `below`, `left of` or `right of` any shape or lifeline.
+5. `note "text" over Alice and Bob` spans both lifelines, at the current point in the timeline. `between Alice and Bob` centres it between them without stretching.
 
 ### Lifelines added midway
 

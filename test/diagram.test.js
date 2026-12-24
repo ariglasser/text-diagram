@@ -67,3 +67,38 @@ test('writing order sets the height of shapes placed sideways', () => {
   const beside = parse('start\nstate O below start\nstate C below O\nend below C\nstate X right of C');
   assert.strictEqual(cell(beside, 'X')[1], cell(beside, 'end')[1]);
 });
+
+const placed = (src) => { const d = parse(src); assert.strictEqual(d.error, null, JSON.stringify(d.error)); layout(d); return d; };
+const { layout } = require('../text-diagram.js');
+
+test('between sits halfway, and over covers both shapes', () => {
+  const d = placed('box A\nbox B\nbox C\nbox M "Mid" between A and C\nbox O over A and B');
+  const [a, b, c, m, o] = ['A', 'B', 'C', 'M', 'O'].map((n) => d.byName.get(n));
+  assert.strictEqual(m.x, b.x);
+  assert.strictEqual(m.y, b.y);
+  assert.ok(o.x - o.w / 2 <= a.x - a.w / 2 && o.x + o.w / 2 >= b.x + b.w / 2);
+  assert.strictEqual(placed('box A\nbox O over A').byName.get('O').x, placed('box A').byName.get('A').x);
+});
+
+test('shapes over others are drawn above their text', () => {
+  const svg = ok('box A "under"\nbox O "top" over A').svg;
+  assert.ok(svg.indexOf('>top<') > svg.indexOf('>under<'));
+  assert.ok(svg.lastIndexOf('<rect') > svg.indexOf('>under<'));
+});
+
+test('notes over and between lifelines', () => {
+  ok('lifeline A\nlifeline B\nlifeline C\nA -> B : hi\nnote "all" over A and C\nnote "mid" between A and B');
+  ok('group G\nlifeline A\nlifeline B\nnote "x" over A B\nend G');
+});
+
+test('over and between errors', () => {
+  assert.match(render('box A\nbox X between A').error.message, /two shapes/);
+  assert.match(render('box A\nbox O over A\nbox P right of O').error.message, /nothing can be placed/);
+  assert.match(render('lifeline A\nlifeline B\nlifeline C between A and B').error.message, /lifeline/);
+  ok('box A\nbox B\nvertical between A and B\nA -> B');
+});
+
+test('next to never goes upward', () => {
+  const d = parse('box A\nbox B below A\nbox L left of B\nbox R right of B\nbox C next to B');
+  assert.ok(cell(d, 'C')[1] >= cell(d, 'B')[1]);
+});
