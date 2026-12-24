@@ -17,9 +17,9 @@ Sequence, flow, state and simple class diagrams from plain text. **You** say whe
 <text-diagram><pre>
 lifeline Alice
 lifeline Bob
-Alice calls Bob : login
+Alice calls Bob "login"
 note "checks password"
-Bob replies Alice : token
+Bob replies Alice "token"
 </pre></text-diagram>
 <script src="text-diagram.js"></script>
 ```
@@ -43,7 +43,7 @@ In the Markdown file, label the fence `diagram`:
 ```diagram
 box A "Start"
 box B "Done" right of A
-A -> B : go
+A -> B "go"
 ```
 ````
 
@@ -56,38 +56,40 @@ In other terminals `tdview` shows the diagram text. Inside `tmux` images may not
 
 ## The syntax in one minute
 
-Every statement is one line: **shape, name, "label", position, { style }**.
+Every shape is written the same way: **shape, name, "label", position, style**. Blocks in braces hold styles, class members, longer text or a group's contents.
 
 ```
-title Repair flow
+title "Repair flow"
 start
-box Repair "Repair" below start
+box Repair below start
 decision Parts "Parts?" below Repair
-box Order "Order" right of Parts
+box Order right of Parts
 box Fix "Fix it" below Parts
 end below Fix
 
 start -> Repair
 Repair -> Parts
-Parts -> Fix : yes
-Parts -> Order : no
-Order -> Repair : arrived { border-color: #c00 }
+Parts -> Fix "yes"
+Parts -> Order "no"
+Order at top -> Repair at right "arrived" { border-color: #c00 }
 Fix -> end
 ```
 
 | You want | Write |
 |---|---|
-| Shapes | `box` `circle` `decision` `state` `class` `start` `end` `lifeline` `note` `horizontalline` `verticalline` |
-| Positions | `right of A` `left of A` `above A` `below A` `next to A` `between A and B` `over A and B`, or `new row` |
-| Arrows | `->` `-->` `->>` `<->` `<<->>`, lines `--` `-.-` |
-| Words | `A calls B`, `B replies A`, `A sends B` |
-| Activation bars | `A ->+ B`, then `B -->- A` |
-| Frames | `group Retry` ... `end Retry` |
-| Extras | `title Text`, `numbers`, `destroy`, `style name { ... }` |
+| Shapes | `box` `circle` `decision` `state` `class` `start` `end` `lifeline` `note` `title` `group` |
+| Positions | `right of A` `left of A` `above A` `below A` `between A and B` `over A and B` |
+| New row or column | `horizontal`, `vertical`, and with a line drawn: `horizontal line`, `vertical line` |
+| Connections | `A [at side] arrow B [at side] [: Name] ["Label" [above\|below]]` |
+| Arrows | `->` `-->` `->>` `<->` `<<->>`, lines `--` `-.-`, words `calls` `replies` `sends` `extends` `implements` `has` `uses` |
+| Activation bars | `A ->+ B`, then `B -->- A`. End a lifeline with `A ->x B` |
+| Blocks | `{ fill: red }`, `class User { + name; + login() }`, `box A { two\nlines }` |
+| Groups | `group Retry "Retry loop" { ... } { shape: round }` |
+| Extras | `numbers`, `styledef Name { ... }` |
 
-Writing order sets the height: `right of A` picks the column, and the shape never sits higher than the lowest shape already written.
+A shape with no position goes right of the one written last. Only `above` puts a shape higher.
 
-Names are single words. Shapes must be written before arrows use them. Drawing stops at the first bad line and says which one. Examples are in [docs/syntax.md](docs/syntax.md), and the exact rules in [RULES.md](RULES.md).
+Shapes must be written before connections use them. Drawing stops at the first bad line and says which one. Examples are in [docs/syntax.md](docs/syntax.md), and the exact rules in [RULES.md](RULES.md).
 
 ## Use from JavaScript
 
@@ -101,7 +103,7 @@ const { svg, width, height, error } = render('box A\nbox B\nA -> B');
 
 - Hebrew and other right-to-left text are not supported.
 - Text width is estimated, so very wide characters may not fit their shape exactly.
-- Arrow routing is simple. In a crowded diagram, move shapes or add `via left`, `via right`, `via top` or `via bottom`.
+- Arrow routing is simple. In a crowded diagram, move shapes or add `at left`, `at right`, `at top` or `at bottom` to either end.
 - Not yet tested in a Confluence HTML macro.
 
 ## Development

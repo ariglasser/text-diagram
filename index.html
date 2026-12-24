@@ -19,30 +19,30 @@ section{margin-top:40px}
 <a href="https://github.com/ariglasser/text-diagram">How to use it</a></p>
 <section>
 <h2>Sequence diagrams</h2>
-<p>Lifelines run left to right. Messages stack downward.</p>
+<p>Lifelines run left to right. Messages stack downward. A name after a colon lets a note refer to a message.</p>
 <div class="pair">
 <pre class="source">lifeline Alice
 lifeline Bob
-Alice -&gt; Bob : login
-note "checks password"
-Bob --&gt; Alice : token</pre>
+Alice -&gt; Bob : Login "login"
+note "checks password" right of Login
+Bob --&gt; Alice "token"</pre>
 <text-diagram><pre>
 lifeline Alice
 lifeline Bob
-Alice -&gt; Bob : login
-note "checks password"
-Bob --&gt; Alice : token
+Alice -&gt; Bob : Login "login"
+note "checks password" right of Login
+Bob --&gt; Alice "token"
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>You choose where things go</h2>
-<p>Use right of, left of, above, below and next to. The order you write sets the height: a shape placed to the side never sits above what you have already written.</p>
+<p>Use right of, left of, above and below. A shape with no position goes right of the one written last, on its row.</p>
 <div class="pair">
 <pre class="source">box A "Start"
 box B "Right" right of A
 box C "Below" below A
-box D "Below right" below B
+box D "Below right"
 A -&gt; B
 A -&gt; C
 B -&gt; D</pre>
@@ -50,10 +50,32 @@ B -&gt; D</pre>
 box A "Start"
 box B "Right" right of A
 box C "Below" below A
-box D "Below right" below B
+box D "Below right"
 A -&gt; B
 A -&gt; C
 B -&gt; D
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>New rows and columns</h2>
+<p>horizontal starts a new row and vertical a new column. Add line to draw the divider.</p>
+<div class="pair">
+<pre class="source">box A
+box B
+horizontal line
+box C
+box D
+vertical
+box E "New column"</pre>
+<text-diagram><pre>
+box A
+box B
+horizontal line
+box C
+box D
+vertical
+box E "New column"
 </pre></text-diagram>
 </div>
 </section>
@@ -90,24 +112,24 @@ note "new" over C
 <pre class="source">lifeline Alice
 lifeline Bob
 lifeline Carol
-Alice -&gt; Bob : hello
+Alice -&gt; Bob "hello"
 note "everyone agrees" over Alice and Carol
-Bob -&gt; Carol : pass it on
+Bob -&gt; Carol "pass it on"
 note "in transit" between Alice and Bob</pre>
 <text-diagram><pre>
 lifeline Alice
 lifeline Bob
 lifeline Carol
-Alice -&gt; Bob : hello
+Alice -&gt; Bob "hello"
 note "everyone agrees" over Alice and Carol
-Bob -&gt; Carol : pass it on
+Bob -&gt; Carol "pass it on"
 note "in transit" between Alice and Bob
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>Flow diagrams</h2>
-<p>Decisions can have labelled exits.</p>
+<p>Decisions can have labelled exits. at picks the side a connection uses.</p>
 <div class="pair">
 <pre class="source">start
 box Repair below start
@@ -117,9 +139,9 @@ box Fix "Fix it" below Parts
 end below Fix
 start -&gt; Repair
 Repair -&gt; Parts
-Parts -&gt; Fix : yes
-Parts -&gt; Order : no
-Order -&gt; Repair : arrived
+Parts -&gt; Fix "yes"
+Parts -&gt; Order "no"
+Order at top -&gt; Repair at right "arrived"
 Fix -&gt; end</pre>
 <text-diagram><pre>
 start
@@ -130,9 +152,9 @@ box Fix "Fix it" below Parts
 end below Fix
 start -&gt; Repair
 Repair -&gt; Parts
-Parts -&gt; Fix : yes
-Parts -&gt; Order : no
-Order -&gt; Repair : arrived
+Parts -&gt; Fix "yes"
+Parts -&gt; Order "no"
+Order at top -&gt; Repair at right "arrived"
 Fix -&gt; end
 </pre></text-diagram>
 </div>
@@ -146,8 +168,8 @@ state Cancelled right of Open
 state Closed below Open
 end below Closed
 start -&gt; Open
-Open -&gt; Closed : done
-Open -&gt; Cancelled : cancel
+Open -&gt; Closed "done"
+Open -&gt; Cancelled "cancel"
 Closed -&gt; end</pre>
 <text-diagram><pre>
 start
@@ -156,30 +178,30 @@ state Cancelled right of Open
 state Closed below Open
 end below Closed
 start -&gt; Open
-Open -&gt; Closed : done
-Open -&gt; Cancelled : cancel
+Open -&gt; Closed "done"
+Open -&gt; Cancelled "cancel"
 Closed -&gt; end
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>Class diagrams</h2>
-<p>Indent members under a class. Relations are written as words.</p>
+<p>Members go in braces after the class. Relations are arrow words.</p>
 <div class="pair">
-<pre class="source">class Animal
-  +name: String
-  +eat()
+<pre class="source">class Animal { + name: String; + eat() }
 class Dog below Animal
-  +bark()
+{
+  + bark()
+}
 class Tail right of Dog
 Dog extends Animal
 Dog has Tail</pre>
 <text-diagram><pre>
-class Animal
-  +name: String
-  +eat()
+class Animal { + name: String; + eat() }
 class Dog below Animal
-  +bark()
+{
+  + bark()
+}
 class Tail right of Dog
 Dog extends Animal
 Dog has Tail
@@ -192,97 +214,118 @@ Dog has Tail
 <div class="pair">
 <pre class="source">lifeline A
 lifeline B
-A -&gt; B : call
-B --&gt; A : reply
-A -&gt;&gt; B : send
-A &lt;-&gt; B : sync
-A &lt;&lt;-&gt;&gt; B : async
-A -- B : solid line
-A -.- B : dashed line
-A calls B : same as -&gt;</pre>
+A -&gt; B "call"
+B --&gt; A "reply"
+A -&gt;&gt; B "send"
+A &lt;-&gt; B "sync"
+A &lt;&lt;-&gt;&gt; B "async"
+A -- B "solid line"
+A -.- B "dashed line"
+A calls B "same as -&gt;"</pre>
 <text-diagram><pre>
 lifeline A
 lifeline B
-A -&gt; B : call
-B --&gt; A : reply
-A -&gt;&gt; B : send
-A &lt;-&gt; B : sync
-A &lt;&lt;-&gt;&gt; B : async
-A -- B : solid line
-A -.- B : dashed line
-A calls B : same as -&gt;
+A -&gt; B "call"
+B --&gt; A "reply"
+A -&gt;&gt; B "send"
+A &lt;-&gt; B "sync"
+A &lt;&lt;-&gt;&gt; B "async"
+A -- B "solid line"
+A -.- B "dashed line"
+A calls B "same as -&gt;"
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>Activation bars, groups and numbering</h2>
+<p>+ after an arrow starts a bar and - ends one. A group holds statements in braces.</p>
 <div class="pair">
-<pre class="source">title Login flow
+<pre class="source">title "Login flow"
 numbers
 lifeline Alice
 lifeline Bob
-group Retry
-  Alice -&gt;+ Bob : login
-  group Check
-    Bob -&gt; Bob : verify
-  end Check
-  Bob --&gt;- Alice : token
-end Retry</pre>
+group Retry "Retry loop"
+{
+  Alice -&gt;+ Bob "login"
+  group Check {
+    Bob -&gt; Bob "verify"
+  }
+  Bob --&gt;- Alice "token"
+} { background: #eef6ff; shape: round }</pre>
 <text-diagram><pre>
-title Login flow
+title "Login flow"
 numbers
 lifeline Alice
 lifeline Bob
-group Retry
-  Alice -&gt;+ Bob : login
-  group Check
-    Bob -&gt; Bob : verify
-  end Check
-  Bob --&gt;- Alice : token
-end Retry
+group Retry "Retry loop"
+{
+  Alice -&gt;+ Bob "login"
+  group Check {
+    Bob -&gt; Bob "verify"
+  }
+  Bob --&gt;- Alice "token"
+} { background: #eef6ff; shape: round }
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>Adding and ending lifelines</h2>
-<p>A lifeline starts where you write it. destroy ends it.</p>
+<p>A lifeline starts where you write it. x after an arrow ends the lifeline it reaches.</p>
 <div class="pair">
 <pre class="source">lifeline Six
 lifeline Seven
-Six -&gt; Seven : check
+Six -&gt; Seven "check"
 lifeline Extra right of Six
-Six -&gt; Extra : ask
-destroy "gone" below Extra
-horizontalline
-Six -&gt; Seven : carry on</pre>
+Six -&gt;x Extra "close"
+horizontal line
+Six -&gt; Seven "carry on"</pre>
 <text-diagram><pre>
 lifeline Six
 lifeline Seven
-Six -&gt; Seven : check
+Six -&gt; Seven "check"
 lifeline Extra right of Six
-Six -&gt; Extra : ask
-destroy "gone" below Extra
-horizontalline
-Six -&gt; Seven : carry on
+Six -&gt;x Extra "close"
+horizontal line
+Six -&gt; Seven "carry on"
+</pre></text-diagram>
+</div>
+</section>
+<section>
+<h2>Text in braces</h2>
+<p>Braces hold a style, class members or text. What is inside decides which. Start with style:, class: or text: to say so.</p>
+<div class="pair">
+<pre class="source">box A {
+  A label
+  on two lines
+}
+circle B "Sync" at bottom right of A
+box C { text: color: red } below A</pre>
+<text-diagram><pre>
+box A {
+  A label
+  on two lines
+}
+circle B "Sync" at bottom right of A
+box C { text: color: red } below A
 </pre></text-diagram>
 </div>
 </section>
 <section>
 <h2>Styles</h2>
-<p>Write CSS-like settings in braces, or name a style and reuse it.</p>
+<p>CSS-like settings in braces, or a style defined once with styledef and used by name.</p>
 <div class="pair">
-<pre class="source">style urgent { background: #fdd; border-color: #c00 }
-box A "Start" { urgent }
+<pre class="source">styledef urgent { background: #fdd; border-color: #c00 }
+box A "Start" urgent
 box B "Cache" right of A { urgent; border-style: dashed }
 circle C "Done" below A { background: #dfd }
-A -&gt; B : hurry { border-color: #c00 }
+A -&gt; B "hurry" { border-color: #c00 }
 A -&gt; C</pre>
 <text-diagram><pre>
-style urgent { background: #fdd; border-color: #c00 }
-box A "Start" { urgent }
+styledef urgent { background: #fdd; border-color: #c00 }
+box A "Start" urgent
 box B "Cache" right of A { urgent; border-style: dashed }
 circle C "Done" below A { background: #dfd }
-A -&gt; B : hurry { border-color: #c00 }
+A -&gt; B "hurry" { border-color: #c00 }
 A -&gt; C
 </pre></text-diagram>
 </div>

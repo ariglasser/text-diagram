@@ -1,41 +1,125 @@
 /* text-diagram: draws diagrams from a small text syntax, placed with words.
- * One file, no dependencies. Syntax: docs/syntax.md
+ * One file, no dependencies. Syntax: RULES.md
  *   TextDiagram.render(source) -> { svg, width, height, error }
  *   <text-diagram><pre>...</pre></text-diagram>
  */
 (function (root) {
   'use strict';
 
-  var NAME = '[\\p{L}\\p{N}_]+';
-  var SHAPES = ['box', 'circle', 'decision', 'state', 'class', 'start', 'end', 'lifeline', 'participant', 'note', 'horizontalline', 'verticalline', 'destroy'];
-  // An arrow line has the same shape as a shape line: the arrow, then "Label", then a position.
-  var SIDE = '(?:\\s+via\\s+(left|right|top|bottom))?';
-  var LABEL = '(?:\\s*"([^"]*)"(?:\\s+(above|below))?)?\\s*(?::\\s*(.*))?$';
-  var ARROW_NAME = '(?:\\s+(?!(?:via|above|below)(?![\\p{L}\\p{N}_]))(' + NAME + '))?';
-  var ARROW_RE = new RegExp('^(' + NAME + ')' + SIDE + '(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')' + SIDE + ARROW_NAME + LABEL, 'u');
-  var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')' + ARROW_NAME + LABEL, 'u');
-  function arrowLabel(quoted, colon) {
-    if (quoted !== undefined && colon !== undefined) fail('Give the label in quotes or after ":", not both');
-    return quoted !== undefined ? quoted : colon || '';
-  }
+  var NAME = '[A-Za-z0-9_]+';
+  var NAME_RE = /^[A-Za-z0-9_]+$/;
+  var SHAPES = ['box', 'circle', 'decision', 'state', 'lifeline', 'note', 'start', 'end', 'title', 'class', 'group'];
+  var SIDES = { left: 'left', right: 'right', top: 'top', bottom: 'bottom', L: 'left', R: 'right', T: 'top', B: 'bottom' };
+  var SIDE = '(?:\\s+at\\s+(left|right|top|bottom|L|R|T|B))?';
+  var BAR = '([+-]{0,2})(x(?=\\s))?';
+  // A connection: A [at side] arrow B [at side] [: Name] ["Label" [above|below]] [style]
+  var TAIL = '(?:\\s*:\\s*(' + NAME + '))?(?:\\s*"([^"]*)"(?:\\s+(above|below))?)?(?:\\s+(' + NAME + '))?\\s*$';
+  var SYMBOLS = '<<->>|<->|-->|->>|->|-\\.-|--';
+  var WORDLIST = 'calls|replies|sends|extends|implements|has|uses';
+  var ARROW_RE = new RegExp('^(' + NAME + ')' + SIDE + '(?:\\s*(' + SYMBOLS + ')' + BAR + '\\s*|\\s+(' + WORDLIST + ')' + BAR + '\\s+)(' +
+    NAME + ')' + SIDE + TAIL);
+  // The start of a connection, to explain a mistake after it.
+  var LOOSE_RE = new RegExp('^' + NAME + '(?:\\s+(?:at|via)\\s+\\S+)?(?:\\s*(?:' + SYMBOLS + ')[+\\-x]{0,3}\\s*|\\s+(?:' + WORDLIST + ')[+\\-x]{0,3}\\s+)' + NAME + '\\b');
   var WORDS = { calls: '->', replies: '-->', sends: '->>' };
-  var RESERVED = ['left', 'right', 'above', 'below', 'next', 'over', 'between'];
+  var RELATIONS = ['extends', 'implements', 'has', 'uses'];
+  var RESERVED = ['left', 'right', 'above', 'below', 'over', 'between', 'and', 'at', 'of'];
   var CSS = { background: 'fill', 'border-color': 'stroke', 'border-width': 'stroke-width' };
   var ALLOWED = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'opacity', 'fill-opacity',
-    'stroke-opacity', 'font-size', 'font-weight', 'font-style', 'font-family', 'rx', 'ry', 'color', 'width', 'height'];
+    'stroke-opacity', 'font-size', 'font-weight', 'font-style', 'font-family', 'rx', 'ry', 'color', 'width', 'height', 'shape'];
+  var GROUP_SHAPES = ['square', 'round', 'circle', 'diamond'];
 
-  function fail(msg) { var e = new Error(msg); e.diagram = true; throw e; }
+  function fail(msg, line) { var e = new Error(msg); e.diagram = true; if (line) e.line = line; throw e; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
-  /* ---------- parsing ---------- */
+  /* ---------- reading the text into statements ---------- */
 
-  function declarations(text, styles) {
+  // Splits text into statements. A statement is one line, plus any blocks in braces.
+  // A block can run over several lines, and a line that starts with { continues the
+  // statement above it. Each statement keeps its line number.
+  function scan(src, base) {
+    var lines = src.split('\n'), out = [], li = 0;
+    try {
+      while (li < lines.length) {
+        var t = lines[li].trim();
+        if (!t || t.charAt(0) === '#') { li++; continue; }
+        var s;
+        if (t.charAt(0) === '{') {
+          s = out[out.length - 1];
+          if (!s) fail('A block in braces needs a line before it', base + li);
+        } else {
+          s = { line: base + li, head: '', blocks: [] };
+          out.push(s);
+        }
+        var text = lines[li], col = 0, quoted = false;
+        for (;;) {
+          if (col >= text.length) { li++; break; }
+          var ch = text.charAt(col);
+          if (ch === '"') { quoted = !quoted; s.head += ch; col++; continue; }
+          if (ch === '}' && !quoted) fail('There is a } with no { before it', base + li);
+          if (ch !== '{' || quoted) { s.head += ch; col++; continue; }
+          var depth = 1, content = '', q = false, from = base + li;
+          col++;
+          while (depth > 0) {
+            if (col >= text.length) {
+              li++;
+              if (li >= lines.length) fail('This { is never closed', from);
+              text = lines[li]; col = 0; q = false; content += '\n';
+              continue;
+            }
+            var c = text.charAt(col);
+            if (c === '"') q = !q;
+            else if (!q && c === '{') depth++;
+            else if (!q && c === '}' && --depth === 0) { col++; break; }
+            content += c; col++;
+          }
+          s.blocks.push({ content: content, line: from });
+          s.head += ' ';
+        }
+      }
+    } catch (err) {
+      if (!err.diagram) throw err;
+      out.error = err;
+      // Statements from the bad line on are not drawn.
+      out = out.filter(function (s) { return s.line < err.line; });
+      out.error = err;
+    }
+    return out;
+  }
+
+  // Style settings: split at ; or a line break, and also before any word followed by ":".
+  function settings(content) {
+    var out = [];
+    content.split(/[;\n]/).forEach(function (piece) {
+      piece.trim().split(/\s+(?=[A-Za-z][\w-]*\s*:)/).forEach(function (p) { if (p.trim()) out.push(p.trim()); });
+    });
+    return out;
+  }
+
+  function looksLikeStyle(content, styles) {
+    var parts = settings(content);
+    return parts.length > 0 && parts.every(function (p) {
+      return /^[A-Za-z][\w-]*\s*:/.test(p) || (NAME_RE.test(p) && has(styles, p));
+    });
+  }
+
+  // What a block is: its type word says, or else its content.
+  function kindOf(block, styles) {
+    var m = block.content.match(/^\s*(style|class|text)\s*:/);
+    block.body = m ? block.content.slice(m[0].length) : block.content;
+    if (m) return m[1];
+    if (!block.content.trim()) return 'empty';
+    if (looksLikeStyle(block.content, styles)) return 'style';
+    var entries = block.content.split(/[;\n]/).map(function (e) { return e.trim(); }).filter(Boolean);
+    if (entries.every(function (e) { return /^[+\-#]/.test(e); })) return 'class';
+    return 'text';
+  }
+
+  function declarations(content, styles) {
     var out = {};
-    text.split(';').forEach(function (part) {
-      part = part.trim();
-      if (!part) return;
+    settings(content).forEach(function (part) {
       var colon = part.indexOf(':');
       if (colon < 0) {
-        if (!Object.prototype.hasOwnProperty.call(styles, part)) fail('Unknown style "' + part + '"');
+        if (!has(styles, part)) fail('Unknown style "' + part + '"');
         Object.assign(out, styles[part]);
         return;
       }
@@ -45,41 +129,57 @@
         if (value === 'dashed') out['stroke-dasharray'] = '6 4';
         else if (value === 'dotted') out['stroke-dasharray'] = '2 3';
         else if (value === 'solid') out['stroke-dasharray'] = 'none';
-        else fail('border-style must be solid, dashed or dotted');
+        else if (value === 'none') out.stroke = 'none';
+        else fail('border-style must be solid, dashed, dotted or none');
         return;
       }
-      key = Object.prototype.hasOwnProperty.call(CSS, key) ? CSS[key] : key;
-      if (ALLOWED.indexOf(key) < 0) fail('Unknown style property "' + key + '"');
+      key = has(CSS, key) ? CSS[key] : key;
+      if (ALLOWED.indexOf(key) < 0) fail('Unknown style property "' + key + '". To show this as text, write { text: ... }');
       if (/url\s*\(|\\/i.test(value)) fail('url() is not allowed in styles');
+      if (key === 'shape' && GROUP_SHAPES.indexOf(value) < 0) fail('shape must be ' + GROUP_SHAPES.join(', '));
       out[key] = value;
     });
     return out;
   }
 
-  // Splits a trailing { ... } off a line. Braces inside quotes are left alone.
-  function splitStyle(line, styles) {
-    if (line.charAt(line.length - 1) !== '}') return { text: line, style: {} };
-    var quoted = false;
-    for (var i = 0; i < line.length; i++) {
-      if (line[i] === '"') quoted = !quoted;
-      else if (line[i] === '{' && !quoted) {
-        return { text: line.slice(0, i).trim(), style: declarations(line.slice(i + 1, -1), styles) };
-      }
-    }
-    return { text: line, style: {} };
+  function textOf(body) {
+    var ls = body.split('\n').map(function (l) { return l.trim(); });
+    while (ls.length && !ls[0]) ls.shift();
+    while (ls.length && !ls[ls.length - 1]) ls.pop();
+    return ls.join('\n');
   }
 
-  function position(text) {
-    if (!text) return null;
-    var o = text.match(new RegExp('^(over|between)\\s+(' + NAME + ')(?:\\s+(?:and\\s+)?(' + NAME + '))?$', 'u'));
-    if (o) {
-      if (o[1] === 'between' && !o[3]) fail('between needs two shapes, such as "between A and B"');
-      return { dir: o[1], target: o[2], target2: o[3] || o[2] };
+  function tokens(head) {
+    if ((head.match(/"/g) || []).length % 2) fail('A label is missing its closing quote');
+    return head.match(/"[^"]*"|\S+/g) || [];
+  }
+
+  function checkName(t) {
+    if (!NAME_RE.test(t)) fail('"' + t + '" cannot be a name. A name uses only the letters A to Z, digits and _');
+    if (RESERVED.indexOf(t) >= 0) fail('"' + t + '" is a position word, so it cannot be a name');
+    return t;
+  }
+
+  // Reads a position starting at toks[k]. Returns null if there is none there.
+  function readPosition(toks, k) {
+    var w = toks[k];
+    if (w === 'next') fail('"next to" is not a position. Use right of, left of, above or below');
+    if (w === 'right' || w === 'left') {
+      if (toks[k + 1] !== 'of' || !toks[k + 2]) fail('Write "' + w + ' of" and a name, such as "' + w + ' of A"');
+      return { pos: { dir: w, target: checkName(toks[k + 2]) }, k: k + 3 };
     }
-    var m = text.match(new RegExp('^(?:(right|left)\\s+of|(above|below)|(next)\\s+to)\\s+(' + NAME + ')$', 'u'));
-    if (m) return { dir: m[1] || m[2] || m[3], target: m[4] };
-    if (/^(left|right|above|below)$/.test(text)) return { dir: text, target: null };
-    fail('Cannot read the position "' + text + '"');
+    if (w === 'above' || w === 'below') {
+      if (!toks[k + 1]) fail('Write "' + w + '" and a name, such as "' + w + ' A"');
+      return { pos: { dir: w, target: checkName(toks[k + 1]) }, k: k + 2 };
+    }
+    if (w === 'over' || w === 'between') {
+      if (!toks[k + 1]) fail('Write "' + w + '" and a name');
+      var a = checkName(toks[k + 1]), b = null, next = k + 2;
+      if (toks[next] === 'and') { b = checkName(toks[next + 1] || '?'); next += 2; }
+      if (w === 'between' && !b) fail('between needs two shapes, such as "between A and B"');
+      return { pos: { dir: w, target: a, target2: b || a }, k: next };
+    }
+    return null;
   }
 
   function parse(source) {
@@ -90,25 +190,25 @@
     var styles = Object.create(null);
     var open = [];
     var prev = null;      // last placed grid shape
-    var lastArrow = null; // edge or timeline message
-    var lastClass = null;
-    var arrows = new Map(); // named arrows
-    function nameArrow(name, e) {
-      if (!name) return;
-      if (d.byName.has(name) || arrows.has(name)) fail('"' + name + '" is already used');
-      arrows.set(name, e);
-    }
-    var newRow = false;
-    var seq = 0;
+    var arrows = new Map(); // named connections
+    var groupNames = new Set();
+    var newRow = false, newCol = false;
+    var pendingPos = null; // a group's position, used by its first shape
+    var at = 1;
 
+    function used(name) { return d.byName.has(name) || arrows.has(name) || groupNames.has(name); }
+    function claim(name) { if (name && used(name)) fail('"' + name + '" is already used'); }
     function lifelines() { return d.nodes.filter(function (n) { return n.shape === 'lifeline'; }); }
     function node(name) {
       var n = d.byName.get(name);
-      if (!n && arrows.has(name)) fail('"' + name + '" is an arrow. Only a note can be placed by an arrow');
+      if (!n && arrows.has(name)) fail('"' + name + '" is a connection. Only a note can be placed by a connection');
+      if (!n && groupNames.has(name)) fail('"' + name + '" is a group. Name a shape inside it instead');
       if (!n) fail('"' + name + '" has not been written yet');
       return n;
     }
     function inGroups(kind, item) { open.forEach(function (g) { g[kind].push(item); }); }
+    function cols() { return d.nodes.map(function (o) { return o.col; }); }
+    function rows() { return d.nodes.map(function (o) { return o.row; }); }
 
     function place(n, col, row, dir) {
       var taken = d.nodes.some(function (o) { return o.col === col && o.row === row; });
@@ -127,58 +227,43 @@
       n.col = col; n.row = row;
     }
 
-    function free(col, row) { return !d.nodes.some(function (o) { return o.col === col && o.row === row; }); }
-
     function addShape(n, pos) {
-      var rows = d.nodes.map(function (o) { return o.row; });
-      var cols = d.nodes.map(function (o) { return o.col; });
-      // The height reached so far. Shapes placed sideways never sit above it,
-      // so writing order sets the height. Notes, lines and lifelines are exempt.
-      var exempt = n.shape === 'note' || n.shape === 'line' || n.shape === 'lifeline';
-      var level = function (row) {
-        return exempt ? row : d.nodes.reduce(function (max, o) {
-          return o.shape === 'note' || o.shape === 'line' ? max : Math.max(max, o.row);
-        }, row);
-      };
-      if (pos && !pos.target) fail('A position needs a shape name, such as "' + pos.dir + ' of A"');
+      if (!pos && pendingPos && n.shape !== 'lifeline') pos = pendingPos;
+      pendingPos = null;
       // over and between float above the grid: they take no place in it.
       if (pos && (pos.dir === 'over' || pos.dir === 'between')) {
         if (n.shape === 'lifeline') fail('A lifeline cannot be ' + pos.dir + ' other shapes');
         n.float = { dir: pos.dir, a: node(pos.target), b: node(pos.target2) };
-        newRow = false;
         d.floats.push(n);
         if (n.name) d.byName.set(n.name, n);
         inGroups('nodes', n);
         return;
       }
+      if (pos && pos.target2 !== undefined && pos.target2 !== pos.target) fail('Only over and between take two names');
       if (pos && node(pos.target).float) fail('"' + pos.target + '" is over or between other shapes, so nothing can be placed beside it');
       if (pos) {
         var t = node(pos.target);
-        if (pos.dir === 'next') {
-          // Never upward: only an explicit "above" puts a shape higher.
-          var spots = [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1], [2, 0], [-2, 0], [0, 2]];
-          var s = spots.find(function (p) { return free(t.col + p[0], t.row + p[1]); }) || [1, 0];
-          place(n, t.col + s[0], t.row + s[1], 'right');
-        } else {
-          var dc = pos.dir === 'right' ? 1 : pos.dir === 'left' ? -1 : 0;
-          var dr = pos.dir === 'below' ? 1 : pos.dir === 'above' ? -1 : 0;
-          place(n, t.col + dc, dr ? t.row + dr : level(t.row), pos.dir);
-        }
+        var dc = pos.dir === 'right' ? 1 : pos.dir === 'left' ? -1 : 0;
+        var dr = pos.dir === 'below' ? 1 : pos.dir === 'above' ? -1 : 0;
+        place(n, t.col + dc, t.row + dr, pos.dir);
       } else if (n.shape === 'lifeline' && lifelines().length) {
         var right = lifelines().reduce(function (a, b) { return b.col > a.col ? b : a; });
         place(n, right.col + 1, right.row, 'right');
       } else if (!d.nodes.length) {
         place(n, 0, 0);
+      } else if (newCol) {
+        place(n, Math.max.apply(null, cols()) + 1, Math.min.apply(null, rows()));
       } else if (newRow || !prev) {
-        place(n, Math.min.apply(null, cols), Math.max.apply(null, rows) + 1);
+        place(n, Math.min.apply(null, cols()), Math.max.apply(null, rows()) + 1);
       } else {
-        place(n, prev.col + 1, level(prev.row), 'right');
+        // The current row is the row of the shape written last.
+        place(n, prev.col + 1, prev.row, 'right');
       }
-      newRow = false;
+      newRow = newCol = false;
       d.nodes.push(n);
       if (n.name) d.byName.set(n.name, n);
       if (n.shape === 'lifeline' && d.lifeRow === null) d.lifeRow = n.row;
-      if (n.shape !== 'line') prev = n;
+      prev = n;
       inGroups('nodes', n);
     }
 
@@ -188,19 +273,22 @@
       return item;
     }
 
-    function addArrow(a, viaFrom, type, mods, b, viaTo, label, where, style) {
+    function addArrow(a, sideA, type, mods, b, sideB, label, where, style) {
       var from = node(a), to = node(b);
-      var e = { from: from, to: to, type: type, label: label, viaFrom: viaFrom || null, viaTo: viaTo || null,
+      var e = { from: from, to: to, type: type, label: label, viaFrom: sideA ? SIDES[sideA] : null, viaTo: sideB ? SIDES[sideB] : null,
         where: where || null, style: style, notes: [], above: [], mods: mods || '' };
-      if (from.shape === 'lifeline' && to.shape === 'lifeline') {
+      if (RELATIONS.indexOf(type) >= 0) e.relation = true;
+      if (!e.relation && from.shape === 'lifeline' && to.shape === 'lifeline') {
         e.kind = 'msg';
         event(e);
+        if (e.mods.indexOf('x') >= 0) event({ kind: 'destroy', life: to, label: null, style: style });
       } else {
-        if (e.mods) fail('+ and - need two lifelines');
+        // Bar marks only mean something between lifelines.
+        e.mods = '';
         d.edges.push(e);
         inGroups('edges', e);
       }
-      lastArrow = e;
+      return e;
     }
 
     function attach(note, arrow) {
@@ -215,13 +303,12 @@
 
     function addNote(label, pos, style) {
       var note = { kind: 'note', shape: 'note', label: label, style: style, dir: pos && pos.dir };
-      if (pos && pos.target && arrows.has(pos.target)) {
+      if (pos && arrows.has(pos.target)) {
         attach(note, arrows.get(pos.target));
         return;
       }
-      var target = pos && pos.target ? node(pos.target) : null;
-      var seqMode = lifelines().length > 0;
-      if (target && target.shape === 'lifeline' && pos.target2) {
+      var target = pos ? node(pos.target) : null;
+      if (target && target.shape === 'lifeline' && (pos.dir === 'over' || pos.dir === 'between')) {
         var other = node(pos.target2);
         if (other.shape !== 'lifeline') fail('A note ' + pos.dir + ' a lifeline can name only lifelines');
         note.span = [target, other];
@@ -231,152 +318,185 @@
         event(note);
       } else if (target) {
         addShape(note, pos);
-      } else if (newRow && seqMode) {
-        note.farLeft = true;
-        newRow = false;
-        event(note);
-      } else if (lastArrow && !newRow) {
-        attach(note, lastArrow);
-      } else if (seqMode) {
+      } else if (lifelines().length) {
         note.life = lifelines()[lifelines().length - 1];
-        note.dir = note.dir || 'right';
+        note.dir = 'right';
         event(note);
       } else {
-        if (pos) fail('There is no arrow for this note to sit by');
         addShape(note, null);
       }
     }
 
-    function statement(raw) {
-      var indented = /^\s/.test(raw);
-      var line = raw.trim();
-      if (!line) return;
-      if (indented && lastClass && /^[+\-#]/.test(line) && !ARROW_RE.test(line)) {
-        lastClass.members.push(line);
-        return;
-      }
-      if (line.charAt(0) === '#') return;
-      lastClass = null;
-      var m;
+    // Reads the blocks of a statement into a style, a label and members.
+    function readBlocks(s, what, allow) {
+      var out = { style: {}, text: null, members: null, contents: null };
+      s.blocks.forEach(function (b) {
+        at = b.line;
+        var kind = kindOf(b, styles);
+        if (allow.contents && kind !== 'style' && kind !== 'empty') {
+          if (kind === 'text' && /^\s*(text|class)\s*:/.test(b.content)) fail('A group holds statements, not ' + kind);
+          if (out.contents) fail('A group has one block of statements');
+          out.contents = b;
+          return;
+        }
+        if (kind === 'empty') return;
+        if (kind === 'style') { Object.assign(out.style, declarations(b.body, styles)); return; }
+        if (kind === 'class') {
+          if (!allow.members) fail('Members in braces belong to a class. To show this as text, write { text: ... }');
+          out.members = b.body.split(/[;\n]/).map(function (m) { return m.trim(); }).filter(Boolean);
+          return;
+        }
+        if (!allow.text) fail('A ' + what + ' cannot have text in braces');
+        if (out.text !== null) fail('A ' + what + ' has one text block');
+        out.text = textOf(b.body);
+      });
+      at = s.line;
+      if (out.style.shape && what !== 'group') fail('The shape setting works only on a group');
+      return out;
+    }
 
-      if (line === 'new row') { newRow = true; return; }
-      if (line === 'numbers') { d.numbers = true; return; }
-      if ((m = line.match(/^title\s+(.+)$/))) { d.title = m[1].replace(/^"(.*)"$/, '$1'); return; }
-      if ((m = line.match(new RegExp('^style\\s+(' + NAME + ')\\s*\\{(.*)\\}$', 'u')))) {
-        styles[m[1]] = declarations(m[2], styles);
+    function statement(s) {
+      at = s.line;
+      var head = s.head.trim();
+      if (!head) fail('A block in braces needs a line before it');
+      var m, first = head.split(/\s+/)[0];
+
+      // Words from the old syntax, with what to write instead.
+      if (head === 'new row') fail('Write "horizontal" to start a new row');
+      if (first === 'participant') fail('Write "lifeline"');
+      if (first === 'destroy') fail('Put x after the arrow, such as "A ->x B"');
+      if (first === 'horizontalline' || first === 'verticalline' || first === 'line') fail('Write "horizontal line" or "vertical line"');
+      if (first === 'style') fail('Write "styledef", such as "styledef Warn { fill: red }"');
+      if (first === 'endgroup') fail('Put a group\'s contents in braces, after the group line');
+
+      if (head === 'numbers' && !s.blocks.length) { d.numbers = true; return; }
+
+      if ((m = head.match(/^styledef\s+(\S+)$/))) {
+        var nm = checkName(m[1]);
+        if (s.blocks.length !== 1) fail('Write the style in braces, such as "styledef ' + nm + ' { fill: red }"');
+        var k = kindOf(s.blocks[0], styles);
+        if (k !== 'style' && k !== 'empty') fail('A styledef holds style settings, such as { fill: red }');
+        styles[nm] = declarations(s.blocks[0].body, styles);
         return;
       }
-      if ((m = line.match(new RegExp('^group\\s+(' + NAME + ')$', 'u')))) {
-        if (RESERVED.indexOf(m[1]) >= 0) fail('A group cannot be named "' + m[1] + '"');
-        var g = { name: m[1], nodes: [], edges: [], events: [], depth: open.length };
+
+      if ((m = head.match(/^(horizontal|vertical)(?:\s+(line))?(?:\s+(\S+))?$/))) {
+        var opt = readBlocks(s, 'divider', {});
+        var lname = m[3] ? checkName(m[3]) : null;
+        if (lname && !m[2]) fail('Only a divider with "line" can have a name');
+        claim(lname);
+        if (m[1] === 'horizontal') {
+          if (m[2] && lifelines().length) {
+            event({ kind: 'divider', style: opt.style, group: open[open.length - 1] || null });
+          } else if (m[2]) {
+            var hl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'horizontal', label: '' };
+            place(hl, d.nodes.length ? Math.min.apply(null, cols()) : 0, d.nodes.length ? Math.max.apply(null, rows()) + 1 : 0);
+            d.nodes.push(hl);
+            if (lname) d.byName.set(lname, hl);
+            hl.group = open[open.length - 1] || null;
+            inGroups('nodes', hl);
+          }
+          newRow = true; newCol = false;
+        } else {
+          if (m[2]) {
+            var vl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'vertical', label: '' };
+            place(vl, d.nodes.length ? Math.max.apply(null, cols()) + 1 : 0, d.nodes.length ? Math.min.apply(null, rows()) : 0);
+            d.nodes.push(vl);
+            if (lname) d.byName.set(lname, vl);
+            inGroups('nodes', vl);
+          }
+          newCol = true; newRow = false;
+        }
+        return;
+      }
+
+      if (/\svia\s/.test(' ' + head + ' ') && LOOSE_RE.test(head.replace(/\svia\s/g, ' at '))) fail('Write "at" in place of "via", such as "A at bottom -> B"');
+      if ((m = head.match(ARROW_RE))) {
+        var cb = readBlocks(s, 'connection', { text: true });
+        var label = m[12] !== undefined ? m[12] : null;
+        if (label !== null && cb.text !== null) fail('A connection has one label: in quotes or in braces');
+        if (m[14]) {
+          if (!has(styles, m[14]) && m[11] && m[12] === undefined) fail('After ":" comes a one-word name. Put the label in quotes, such as "log it"');
+          if (!has(styles, m[14])) fail('Unknown style "' + m[14] + '". A connection\'s name goes after a colon, such as ": ' + m[14] + '"');
+          cb.style = Object.assign({}, styles[m[14]], cb.style);
+        }
+        var type = m[3] || WORDS[m[6]] || m[6];
+        var mods = (m[4] || m[7] || '') + (m[5] || m[8] || '');
+        if (m[11]) claim(m[11]);
+        var e = addArrow(m[1], m[2], type, mods, m[9], m[10], label !== null ? label : cb.text || '', m[13], cb.style);
+        if (m[11]) arrows.set(m[11], e);
+        return;
+      }
+      if (LOOSE_RE.test(head)) {
+        fail(/:\s*\S+\s+[^"\s]/.test(head) || /:\s*"/.test(head)
+          ? 'After ":" comes a one-word name. Put the label in quotes, such as "log it"'
+          : 'Cannot read this connection. The form is: A [at side] arrow B [at side] [: Name] ["Label" [above|below]] [style]');
+      }
+
+      if (SHAPES.indexOf(first) < 0) fail('Cannot read this line');
+      var shape = first;
+      var toks = tokens(head).slice(1), i = 0, name = null, quoted = null, labelAt = null, pos = null, styleName = null;
+      if (toks[i] && toks[i].charAt(0) !== '"' && RESERVED.indexOf(toks[i]) < 0 && toks[i] !== 'next') name = checkName(toks[i++]);
+      if (toks[i] && toks[i].charAt(0) === '"') {
+        quoted = toks[i++].slice(1, -1);
+        if (toks[i] === 'at') {
+          if (!has(SIDES, toks[i + 1] || '')) fail('After "at" comes a side: left, right, top or bottom');
+          labelAt = SIDES[toks[i + 1]]; i += 2;
+        }
+      }
+      if (toks[i]) { var r = readPosition(toks, i); if (r) { pos = r.pos; i = r.k; } }
+      if (toks[i] && NAME_RE.test(toks[i]) && RESERVED.indexOf(toks[i]) < 0) {
+        if (!has(styles, toks[i])) fail('Unknown style "' + toks[i] + '"');
+        styleName = toks[i++];
+      }
+      if (i < toks.length) fail('Cannot read "' + toks.slice(i).join(' ') + '". The form is: ' + shape + ' [Name] ["Label"] [position] [style]');
+
+      var bl = readBlocks(s, shape, { text: true, members: shape === 'class', contents: shape === 'group' });
+      var style = Object.assign({}, styleName ? styles[styleName] : {}, bl.style);
+      if (quoted !== null && bl.text !== null) fail('Give one label: in quotes or in braces');
+      var text = quoted !== null ? quoted : bl.text;
+
+      if (shape === 'title') { d.title = text || name || ''; claim(name); return; }
+      if (shape === 'note') {
+        if (text === null) fail('A note needs text, in quotes or in braces');
+        addNote(text, pos, style);
+        return;
+      }
+      if (shape === 'group') {
+        claim(name);
+        if (name) groupNames.add(name);
+        var g = { name: name, label: text !== null ? text : name || '', style: style, nodes: [], edges: [], events: [], depth: open.length };
         d.groups.push(g);
         event({ kind: 'open', group: g });
         open.push(g);
-        return;
-      }
-      if ((m = line.match(new RegExp('^end\\s+(' + NAME + ')(?:\\s*\\{.*\\})?$', 'u'))) && RESERVED.indexOf(m[1]) < 0) {
-        var top = open[open.length - 1];
-        if (!top || top.name !== m[1]) {
-          fail(open.some(function (x) { return x.name === m[1]; })
-            ? 'Close group "' + top.name + '" before "' + m[1] + '"'
-            : 'There is no open group "' + m[1] + '"');
+        pendingPos = pos;
+        if (bl.contents) {
+          var inner = scan(bl.contents.content, bl.contents.line);
+          inner.forEach(statement);
+          if (inner.error) throw inner.error;
         }
+        pendingPos = null;
         open.pop();
-        event({ kind: 'close', group: top });
+        event({ kind: 'close', group: g });
         return;
       }
-
-      var split = splitStyle(line, styles);
-      var text = split.text, style = split.style;
-
-      if ((m = text.match(ARROW_RE))) {
-        addArrow(m[1], m[2], m[3] || WORDS[m[5]], m[4], m[6], m[7], arrowLabel(m[9], m[11]), m[10], style);
-        nameArrow(m[8], lastArrow);
-        return;
-      }
-      if ((m = text.match(REL_RE))) {
-        var from = node(m[1]), to = node(m[3]);
-        var rel = { from: from, to: to, type: m[2], label: arrowLabel(m[5], m[7]), where: m[6] || null, style: style, notes: [], above: [], relation: true };
-        d.edges.push(rel);
-        inGroups('edges', rel);
-        lastArrow = rel;
-        nameArrow(m[4], rel);
-        return;
-      }
-
-      var word = text.split(/\s+/)[0];
-      if (['line', 'horizontal', 'vertical'].indexOf(word) >= 0) fail('Write "horizontalline" or "verticalline", as one word');
-      if (SHAPES.indexOf(word) < 0) fail('Cannot read this line');
-      var shape = word === 'participant' ? 'lifeline' : word === 'horizontalline' || word === 'verticalline' ? 'line' : word;
-      var rest = text.slice(word.length).trim();
-      var label = null;
-      var q = rest.match(/"([^"]*)"/);
-      if (q) {
-        label = q[1];
-        rest = (rest.slice(0, q.index).trim() + ' ' + rest.slice(q.index + q[0].length).trim()).trim();
-      }
-
-      if (shape === 'note') {
-        if (label === null) fail('A note needs text in quotes');
-        addNote(label, position(rest), style);
-        return;
-      }
-      if (shape === 'destroy') {
-        var pos = position(rest);
-        var life = pos && pos.target ? node(pos.target)
-          : lastArrow && lastArrow.kind === 'msg' ? lastArrow.to : null;
-        if (!life || life.shape !== 'lifeline') fail('destroy needs a lifeline');
-        event({ kind: 'destroy', life: life, label: label, dir: pos && pos.dir, style: style });
-        return;
-      }
-
-      var name = null, orientation = word === 'verticalline' ? 'vertical' : 'horizontal';
-      if (shape === 'start' || shape === 'end') {
-        name = shape;
-      } else {
-        var first = rest.split(/\s+/)[0];
-        var isPosition = RESERVED.indexOf(first) >= 0;
-        if (first && !(shape === 'line' && isPosition)) {
-          if (!new RegExp('^' + NAME + '$', 'u').test(first)) fail('A name is a single word');
-          name = first;
-          rest = rest.slice(first.length).trim();
-        } else if (shape !== 'line') {
-          fail('A ' + word + ' needs a name');
-        }
-      }
-      if (name && (d.byName.has(name) || arrows.has(name))) fail('"' + name + '" is already used');
+      if ((shape === 'start' || shape === 'end') && !name && !used(shape)) name = shape;
+      claim(name);
       var n = {
-        shape: shape, name: name, style: style, members: [], orientation: orientation,
-        label: label !== null ? label : (shape === 'start' || shape === 'end' || shape === 'line') ? '' : name
+        shape: shape, name: name, style: style, members: bl.members || [], labelAt: labelAt,
+        label: text !== null ? text : (shape === 'start' || shape === 'end') ? '' : name || ''
       };
-      var where = position(rest);
-
-      if (shape === 'line' && orientation === 'horizontal' && !where) {
-        if (lifelines().length) {
-          event({ kind: 'divider', style: style, group: open[open.length - 1] || null });
-          return;
-        }
-        var saved = newRow;
-        newRow = true;
-        addShape(n, null);
-        newRow = saved;
-      } else {
-        addShape(n, where);
-      }
-      if (shape === 'line') n.group = open[open.length - 1] || null;
-      if (shape === 'class') lastClass = n;
+      addShape(n, pos);
       if (shape === 'lifeline') event({ kind: 'lifeline', life: n });
     }
 
-    var lines = String(source).replace(/\r\n?/g, '\n').split('\n');
-    for (seq = 0; seq < lines.length; seq++) {
-      try {
-        statement(lines[seq]);
-      } catch (err) {
-        if (!err.diagram) throw err;
-        d.error = { line: seq + 1, message: err.message };
-        break;
-      }
+    var list = scan(String(source).replace(/\r\n?/g, '\n'), 1);
+    try {
+      list.forEach(statement);
+      if (list.error) throw list.error;
+    } catch (err) {
+      if (!err.diagram) throw err;
+      d.error = { line: err.line || at, message: err.message };
     }
     return d;
   }
@@ -387,7 +507,7 @@
     return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function linesOf(s) { return String(s).split('\\n'); }
+  function linesOf(s) { return String(s).split(/\\n|\n/); }
   function textWidth(s) {
     return Math.max.apply(null, linesOf(s).map(function (l) {
       var w = 0;
@@ -398,7 +518,9 @@
   function textHeight(s) { return linesOf(s).length * 17; }
 
   function size(n) {
-    var tw = textWidth(n.label || ''), th = textHeight(n.label || '');
+    // A label placed at a side sits outside the shape, so it does not size it.
+    var inside = n.labelAt ? '' : n.label || '';
+    var tw = textWidth(inside), th = textHeight(inside);
     switch (n.shape) {
       case 'start': n.w = n.h = 18; break;
       case 'end': n.w = n.h = 22; break;
@@ -417,7 +539,7 @@
   function attrs(base, style) {
     var a = Object.assign({}, base);
     Object.keys(style || {}).forEach(function (k) {
-      if (k !== 'color' && k !== 'width' && k !== 'height' && k.indexOf('font-') !== 0) a[k] = style[k];
+      if (k !== 'color' && k !== 'shape' && k !== 'width' && k !== 'height' && k.indexOf('font-') !== 0) a[k] = style[k];
     });
     return Object.keys(a).map(function (k) { return ' ' + k + '="' + esc(a[k]) + '"'; }).join('');
   }
@@ -480,13 +602,13 @@
       var fill = n.shape === 'start' ? { fill: '#222', stroke: '#222' } : base;
       c.layers[c.at('shapes')].push('<circle cx="' + n.x + '" cy="' + n.y + '" r="' + n.w / 2 + '"' + attrs(fill, n.style) + '/>');
       if (n.shape === 'end') c.layers[c.at('shapes')].push('<circle cx="' + n.x + '" cy="' + n.y + '" r="6"' + attrs({ fill: (n.style && n.style.stroke) || '#222' }) + '/>');
-      c.text(n.x, n.y, n.label, 'middle', n.style);
+      label(c, n);
       return;
     }
     if (n.shape === 'decision') {
       var pts = [[n.x, y], [x + n.w, n.y], [n.x, y + n.h], [x, n.y]];
       c.path('shapes', 'M' + pts.join(' L') + ' Z', pts, base, n.style);
-      c.text(n.x, n.y, n.label, 'middle', n.style);
+      label(c, n);
       return;
     }
     if (n.shape === 'state') base.rx = 14;
@@ -506,7 +628,17 @@
       }
       return;
     }
-    c.text(n.x, n.y, n.label, 'middle', n.style);
+    label(c, n);
+  }
+
+  // The label goes in the middle, or outside the side named after "at".
+  function label(c, n) {
+    var x = n.x - n.w / 2, y = n.y - n.h / 2, th = textHeight(n.label || ' ');
+    if (n.labelAt === 'top') c.text(n.x, y - th / 2 - 4, n.label, 'middle', n.style, true);
+    else if (n.labelAt === 'bottom') c.text(n.x, y + n.h + th / 2 + 4, n.label, 'middle', n.style, true);
+    else if (n.labelAt === 'left') c.text(x - 6, n.y, n.label, 'end', n.style, true);
+    else if (n.labelAt === 'right') c.text(x + n.w + 6, n.y, n.label, 'start', n.style, true);
+    else c.text(n.x, n.y, n.label, 'middle', n.style);
   }
 
   // tip is the arrow point; from is the previous point on the line.
@@ -871,11 +1003,28 @@
       if (!ys.length) ys = [0, 30];
       var gx = Math.min.apply(null, xs) - pad - 8, gw = Math.max.apply(null, xs) + pad + 8 - gx;
       var gy = Math.min.apply(null, ys) - pad, gh = Math.max.apply(null, ys) + pad - gy;
-      gw = Math.max(gw, textWidth(g.name) + 24);
+      gw = Math.max(gw, textWidth(g.label) + 24);
       if (!timed) { gy -= 14; gh += 14; }
       g.box = { x: gx, w: gw };
-      c.rect('back', gx, gy, gw, gh, { fill: 'none', stroke: '#888', rx: 4 });
-      c.text(gx + 7, gy + 11, g.name, 'start', { 'font-weight': 'bold' }, true);
+      var gs = g.style || {}, look = { fill: 'none', stroke: '#888' };
+      var title = Object.assign({ 'font-weight': 'bold' }, gs);
+      if (gs.shape === 'circle' || gs.shape === 'diamond') {
+        // Grow the outline so the corners of the contents stay inside it.
+        var mx = gx + gw / 2, my = gy + gh / 2, k = gs.shape === 'circle' ? Math.SQRT2 : 2;
+        var rx = gw / 2 * k, ry = gh / 2 * k;
+        if (gs.shape === 'circle') {
+          c.grow(mx - rx, my - ry); c.grow(mx + rx, my + ry);
+          c.layers.back.push('<ellipse cx="' + mx + '" cy="' + my + '" rx="' + rx + '" ry="' + ry + '"' + attrs(look, gs) + '/>');
+        } else {
+          var dp = [[mx, my - ry], [mx + rx, my], [mx, my + ry], [mx - rx, my]];
+          c.path('back', 'M' + dp.join(' L') + ' Z', dp, look, gs);
+        }
+        c.text(mx, my - ry + 22, g.label, 'middle', title, true);
+      } else {
+        look.rx = gs.shape === 'round' ? 16 : 4;
+        c.rect('back', gx, gy, gw, gh, look, gs);
+        c.text(gx + (gs.shape === 'round' ? 12 : 7), gy + 11, g.label, 'start', title, true);
+      }
     });
 
     // Divider lines go last, so they can span the whole diagram.

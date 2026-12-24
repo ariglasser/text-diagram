@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { parse, render } = require('../text-diagram.js');
+const { parse, layout, render } = require('../text-diagram.js');
 
 const ok = (src) => {
   const out = render(src);
@@ -9,16 +9,29 @@ const ok = (src) => {
   assert.doesNotMatch(out.svg, /NaN|Infinity|undefined/);
   return out;
 };
+const err = (src) => {
+  const out = render(src);
+  assert.ok(out.error, 'expected an error for:\n' + src);
+  return out.error;
+};
 const cell = (d, name) => { const n = d.byName.get(name); return [n.col, n.row]; };
+const placed = (src) => { const d = parse(src); assert.strictEqual(d.error, null, JSON.stringify(d.error)); layout(d); return d; };
 
 test('flow, state and class examples draw', () => {
-  ok('start\nbox R "Repair" below start\ndecision P "Parts?" below R\nbox F below P\nbox O right of P\nend below F\nstart -> R\nR -> P\nP -> F : yes\nP -> O : no\nO -> R : arrived\nF -> end');
-  ok('start\nstate Open below start\nstate Closed below Open\nstate X right of Open\nend below Closed\nstart -> Open\nOpen -> Closed : done\nOpen -> X : cancel\nClosed -> end');
-  ok('class Animal\n  +name: String\n  +eat()\n  # secret\nclass Dog below Animal\n  +bark()\nDog extends Animal');
+  ok('start\nbox R "Repair" below start\ndecision P "Parts?" below R\nbox F below P\nbox O right of P\nend below F\nstart -> R\nR -> P\nP -> F "yes"\nP -> O "no"\nO -> R "arrived"\nF -> end');
+  ok('start\nstate Open below start\nstate Closed below Open\nstate X right of Open\nend below Closed\nstart -> Open\nOpen -> Closed "done"\nOpen -> X "cancel"\nClosed -> end');
+  ok('class Animal { +name: String; +eat(); # secret }\nclass Dog below Animal\n{\n  +bark()\n}\nDog extends Animal');
 });
 
 test('sequence with every lifeline feature draws', () => {
-  ok('title Login\nnumbers\nlifeline Alice\nparticipant Bob\ngroup Retry\n  Alice ->+ Bob : login\n  group Check\n    Bob -> Bob : verify\n  end Check\n  note "checks password"\n  Bob -->- Alice : token\nend Retry\nlifeline Extra right of Alice\nAlice ->> Extra : log\nhorizontalline\nnote "below" below\nnew row\nnote "far left"\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\ndestroy "gone" below Bob { color: blue }\ndestroy');
+  ok('title "Login"\nnumbers\nlifeline Alice\nlifeline Bob\ngroup Retry\n{\n  Alice ->+ Bob : Login "login"\n  group Check {\n    Bob -> Bob "verify"\n  }\n  note "checks password" right of Login\n  Bob -->- Alice "token"\n}\nlifeline Extra right of Alice\nAlice ->> Extra "log"\nhorizontal line\nnote "all" over Alice and Bob\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\nAlice ->x Bob "bye" { color: blue }');
+});
+
+test('x after an arrow ends the lifeline it reaches', () => {
+  const d = parse('lifeline A\nlifeline B\nA ->x B "bye"');
+  const end = d.timeline.find((e) => e.kind === 'destroy');
+  assert.strictEqual(end.life, d.byName.get('B'));
+  assert.strictEqual(parse('lifeline A\nlifeline xB\nA ->xB').timeline.some((e) => e.kind === 'destroy'), false);
 });
 
 test('an occupied spot pushes the others aside', () => {
@@ -26,8 +39,20 @@ test('an occupied spot pushes the others aside', () => {
   assert.deepStrictEqual([cell(d, 'A'), cell(d, 'C'), cell(d, 'B')], [[0, 0], [1, 0], [2, 0]]);
 });
 
-test('new row starts underneath', () => {
-  assert.deepStrictEqual(cell(parse('box A\nbox B\nnew row\nbox C'), 'C'), [0, 1]);
+test('the current row is the row of the last shape', () => {
+  const d = parse('box A\nbox B below A\nbox C below B\nbox D above C\nbox E right of D\nbox F');
+  assert.deepStrictEqual([cell(d, 'D'), cell(d, 'E'), cell(d, 'F')], [[0, 1], [1, 1], [2, 1]]);
+  const s = parse('box A\nbox B below A\nbox C right of A');
+  assert.strictEqual(cell(s, 'C')[1], cell(s, 'A')[1]);
+});
+
+test('horizontal starts a new row, vertical a new column', () => {
+  assert.deepStrictEqual(cell(parse('box A\nbox B\nhorizontal\nbox C'), 'C'), [0, 1]);
+  assert.deepStrictEqual(cell(parse('box A\nbox B below A\nvertical\nbox C'), 'C'), [1, 0]);
+  const lined = parse('box A\nhorizontal line H\nbox C');
+  assert.ok(cell(lined, 'C')[1] > cell(lined, 'H')[1]);
+  ok('box B\nvertical line V { height: 80px }\nbox C\nhorizontal line\nbox D');
+  ok('lifeline A\nhorizontal line');
 });
 
 test('drawing stops at the first bad line', () => {
@@ -35,17 +60,15 @@ test('drawing stops at the first bad line', () => {
   assert.strictEqual(out.error.line, 3);
   assert.match(out.svg, />B</);
   assert.doesNotMatch(out.svg, />C</);
-});
-
-test('closing an outer group first is an error', () => {
-  assert.strictEqual(render('group A\ngroup B\nend A').error.line, 3);
+  assert.strictEqual(render('box A\ngroup G {\n  box B\n  box C below Nope\n}').error.line, 4);
+  assert.strictEqual(render('box A\nbox B {\n fill: red\n').error.line, 2);
 });
 
 test('text and styles cannot inject markup or links', () => {
   assert.doesNotMatch(ok('box A "<script>x</script>" { background: a"onload="y }').svg, /<script|"onload=/);
-  assert.ok(render('box A { onload: x }').error);
-  assert.ok(render('box A { fill: url(http://example.com/x) }').error);
-  assert.ok(render('box A { constructor }').error);
+  assert.match(err('box A { onload: x }').message, /Unknown style property/);
+  assert.match(err('box A { fill: url(http://example.com/x) }').message, /url/);
+  assert.doesNotMatch(ok('box A { text: fill: url(x) }').svg, /fill="url/);
 });
 
 test('the script can be put inline in a page', () => {
@@ -53,27 +76,46 @@ test('the script can be put inline in a page', () => {
   assert.doesNotMatch(src, /<\/script|<!--/i);
 });
 
-test('horizontalline and verticalline are the line shapes', () => {
-  ok('box B\nverticalline V right of B { height: 80px }\nhorizontalline below B\nhorizontalline H');
-  ok('lifeline A\nhorizontalline');
-  for (const old of ['line', 'horizontal', 'vertical']) assert.match(render(old).error.message, /horizontalline/);
+test('a block is a style, members or text, by its content or its type word', () => {
+  const d = parse('styledef Warn { fill: red }\nbox A { fill: blue }\nbox B {\n  first line\n  second line\n}\nclass C { + a; - b(); # c }\nbox D { text: color: red }\nbox E Warn\nbox F { Warn; stroke: black }');
+  assert.strictEqual(d.error, null, JSON.stringify(d.error));
+  const n = (k) => d.byName.get(k);
+  assert.strictEqual(n('A').style.fill, 'blue');
+  assert.strictEqual(n('B').label, 'first line\nsecond line');
+  assert.deepStrictEqual(n('C').members, ['+ a', '- b()', '# c']);
+  assert.strictEqual(n('D').label, 'color: red');
+  assert.strictEqual(n('E').style.fill, 'red');
+  assert.deepStrictEqual([n('F').style.fill, n('F').style.stroke], ['red', 'black']);
+  assert.strictEqual(parse('box A { background:red border-color: blue }').byName.get('A').style.stroke, 'blue');
+  assert.match(err('box A { + a }').message, /class/);
+  assert.match(err('box A "x" { two labels }').message, /one label/);
 });
 
-test('writing order sets the height of shapes placed sideways', () => {
-  const late = parse('box A\nbox B below A\nbox C right of A');
-  assert.strictEqual(cell(late, 'C')[1], cell(late, 'B')[1]);
-  const early = parse('box A\nbox C right of A\nbox B below A');
-  assert.strictEqual(cell(early, 'C')[1], cell(early, 'A')[1]);
-  const beside = parse('start\nstate O below start\nstate C below O\nend below C\nstate X right of C');
-  assert.strictEqual(cell(beside, 'X')[1], cell(beside, 'end')[1]);
+test('a group holds statements in braces, in the common form', () => {
+  const d = placed('box A\ngroup G "Retry loop" below A\n{\n  box B\n  box C\n} { background: #fee; shape: round }');
+  const g = d.groups[0];
+  assert.deepStrictEqual([g.label, g.style.shape, g.style.fill], ['Retry loop', 'round', '#fee']);
+  assert.deepStrictEqual(g.nodes.map((n) => n.name), ['B', 'C']);
+  assert.deepStrictEqual(cell(d, 'B'), [0, 1]);
+  for (const s of ['circle', 'diamond', 'square']) ok('group G { shape: ' + s + ' } {\n  box A\n}');
+  assert.match(err('box A { shape: round }').message, /only on a group/);
+  assert.match(err('group G { shape: star } { box A }').message, /shape must be/);
+  ok('group Outer {\n  group Inner {\n    box A\n  }\n  box B\n}');
 });
 
-const placed = (src) => { const d = parse(src); assert.strictEqual(d.error, null, JSON.stringify(d.error)); layout(d); return d; };
-const { layout } = require('../text-diagram.js');
+test('old words say what to write instead', () => {
+  assert.match(err('new row').message, /horizontal/);
+  assert.match(err('participant A').message, /lifeline/);
+  assert.match(err('lifeline A\nlifeline B\ndestroy').message, /x after the arrow/);
+  assert.match(err('horizontalline').message, /horizontal line/);
+  assert.match(err('style W { fill: red }').message, /styledef/);
+  assert.match(err('box A\nbox B\nA via top -> B').message, /"at"/);
+  assert.match(err('box A\nbox C next to A').message, /next to/);
+});
 
 test('between sits halfway, and over covers both shapes', () => {
   const d = placed('box A\nbox B\nbox C\nbox M "Mid" between A and C\nbox O over A and B');
-  const [a, b, c, m, o] = ['A', 'B', 'C', 'M', 'O'].map((n) => d.byName.get(n));
+  const [a, b, m, o] = ['A', 'B', 'M', 'O'].map((n) => d.byName.get(n));
   assert.strictEqual(m.x, b.x);
   assert.strictEqual(m.y, b.y);
   assert.ok(o.x - o.w / 2 <= a.x - a.w / 2 && o.x + o.w / 2 >= b.x + b.w / 2);
@@ -87,58 +129,63 @@ test('shapes over others are drawn above their text', () => {
 });
 
 test('notes over and between lifelines', () => {
-  ok('lifeline A\nlifeline B\nlifeline C\nA -> B : hi\nnote "all" over A and C\nnote "mid" between A and B');
-  ok('group G\nlifeline A\nlifeline B\nnote "x" over A B\nend G');
+  ok('lifeline A\nlifeline B\nlifeline C\nA -> B "hi"\nnote "all" over A and C\nnote "mid" between A and B');
+  ok('group G {\n  lifeline A\n  lifeline B\n  note "x" over A and B\n}');
 });
 
-test('over and between errors', () => {
-  assert.match(render('box A\nbox X between A').error.message, /two shapes/);
-  assert.match(render('box A\nbox O over A\nbox P right of O').error.message, /nothing can be placed/);
-  assert.match(render('lifeline A\nlifeline B\nlifeline C between A and B').error.message, /lifeline/);
-  ok('box A\nbox B\nverticalline between A and B\nA -> B');
+test('position errors', () => {
+  assert.match(err('box A\nbox X between A').message, /two shapes/);
+  assert.match(err('box A\nbox O over A\nbox P right of O').message, /nothing can be placed/);
+  assert.match(err('lifeline A\nlifeline B\nlifeline C between A and B').message, /lifeline/);
+  assert.match(err('box A\nbox B\nbox C right of A and B').message, /Cannot read "and B"/);
 });
 
-test('next to never goes upward', () => {
-  const d = parse('box A\nbox B below A\nbox L left of B\nbox R right of B\nbox C next to B');
-  assert.ok(cell(d, 'C')[1] >= cell(d, 'B')[1]);
-});
-
-test('arrow lines follow the shape pattern: arrow, "Label", position', () => {
-  const d = parse('box A\nbox B\nA via bottom -> B via top "go" below\nA -> B : old form\nA extends B "is a"');
-  assert.strictEqual(d.error, null);
-  const [e, f, g] = d.edges;
+test('a connection: ends, sides, name after a colon, label and its position', () => {
+  const d = parse('box A\nbox B\nA at bottom -> B at T : Go "go" below\nA extends B "is a"');
+  assert.strictEqual(d.error, null, JSON.stringify(d.error));
+  const [e, f] = d.edges;
   assert.deepStrictEqual([e.viaFrom, e.viaTo, e.label, e.where], ['bottom', 'top', 'go', 'below']);
-  assert.deepStrictEqual([f.viaFrom, f.viaTo, f.label, f.where], [null, null, 'old form', null]);
-  assert.strictEqual(g.label, 'is a');
-  assert.match(render('box A\nbox B\nA -> B "x" : y').error.message, /not both/);
-  assert.strictEqual(parse('box A\nbox B\nA -> B : say "hi"').edges[0].label, 'say "hi"');
-  ok('lifeline A\nlifeline B\nA -> B "under" below\nB --> A "over" above\nA -> A "self" below');
+  assert.strictEqual(f.label, 'is a');
+  assert.ok(f.relation);
+  assert.match(err('box A\nbox B\nA -> B : log it').message, /one-word name/);
+  assert.match(err('box A\nbox B\nA -> B Login').message, /after a colon/);
+  ok('lifeline A\nlifeline B\nA -> B "under" below\nB --> A "over" above\nA -> A "self" below\nA calls+ B\nB replies- A');
 });
 
-test('via sets each end on its own', () => {
+test('at sets each end on its own', () => {
   const end = (src) => {
-    const d = parse(src); layout(d);
+    const d = placed(src);
     const p = d.edges[0].pts, a = d.byName.get('A'), b = d.byName.get('B');
     return { first: p[0], last: p[p.length - 1], a, b };
   };
-  let r = end('box A\nbox B right of A\nA via bottom -> B via top');
+  let r = end('box A\nbox B right of A\nA at bottom -> B at top');
   assert.deepStrictEqual(r.first, [r.a.x, r.a.y + r.a.h / 2]);
   assert.deepStrictEqual(r.last, [r.b.x, r.b.y - r.b.h / 2]);
-  r = end('box A\nbox B right of A\nA -> B via left');
+  r = end('box A\nbox B right of A\nA -> B at left');
   assert.deepStrictEqual(r.last, [r.b.x - r.b.w / 2, r.b.y]);
   assert.deepStrictEqual(r.first, [r.a.x + r.a.w / 2, r.a.y]);
 });
 
-test('arrows can have a name that notes refer to', () => {
-  const d = parse('box A\nbox B\nA -> B Go "go" below\nbox C below A\nnote "by the arrow" right of Go\nA extends C Is "is a"');
+test('connections can have a name that notes refer to', () => {
+  const d = parse('box A\nbox B\nA -> B : Go "go" below\nbox C below A\nnote "by the arrow" right of Go\nA extends C : Is "is a"');
   assert.strictEqual(d.error, null, JSON.stringify(d.error));
-  assert.strictEqual(d.edges[0].label, 'go');
   assert.strictEqual(d.edges[0].notes.length, 1);
-  assert.strictEqual(d.edges[1].label, 'is a');
-  const s = parse('lifeline P\nlifeline Q\nP -> Q Hi "hi"\nQ -> P "back"\nnote "on hi" left of Hi');
+  const s = parse('lifeline P\nlifeline Q\nP -> Q : Hi "hi"\nQ -> P "back"\nnote "on hi" left of Hi');
   assert.strictEqual(s.error, null);
   assert.strictEqual(s.timeline.find((e) => e.kind === 'note').msg.label, 'hi');
-  assert.match(render('box A\nbox B\nA -> B Go\nbox Go').error.message, /already used/);
-  assert.match(render('box A\nbox B\nA -> B Go\nbox C right of Go').error.message, /is an arrow/);
-  assert.strictEqual(parse('box A\nbox B\nA -> B via top "x" below').edges[0].where, 'below');
+  assert.match(err('box A\nbox B\nA -> B : Go\nbox Go').message, /already used/);
+  assert.match(err('box A\nbox B\nA -> B : Go\nbox C right of Go').message, /is a connection/);
+});
+
+test('a label can sit outside a shape, at a side', () => {
+  const d = placed('circle C "Sync" at bottom');
+  const n = d.byName.get('C');
+  assert.strictEqual(n.labelAt, 'bottom');
+  assert.strictEqual(n.w, 60);
+  ok('box A "left" at L\nstart "go" at right');
+});
+
+test('names use only A to Z, digits and _', () => {
+  assert.match(err('box Ab-c').message, /cannot be a name/);
+  assert.match(err('box right').message, /Write "right of"/);
 });

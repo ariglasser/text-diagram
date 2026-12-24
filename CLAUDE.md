@@ -4,7 +4,7 @@
 A web component, `<text-diagram>`, that turns text into sequence, flow, state and simple class diagrams. It is wanted because the author controls placement, which Mermaid does not give.
 
 ## Read first
-`RULES.md` for the exact rules, and `docs/syntax.md` for examples. Every command follows one pattern: shape, name, label, position, then CSS in braces. Web Sequence Diagrams is inspiration for features, not for syntax.
+`RULES.md` for the exact rules, and `docs/syntax.md` for examples. Every shape follows one pattern: shape, name, label, position, style. Blocks in braces hold a style, class members, text or a group's statements; their content decides which. Web Sequence Diagrams is inspiration for features, not for syntax.
 
 ## Agreed
 1. SVG output, drawn in the browser. No server.
@@ -24,7 +24,7 @@ A web component, `<text-diagram>`, that turns text into sequence, flow, state an
 ## Still open
 1. Whether `A to B` is accepted as a word form in flow diagrams.
 2. How edits are saved from an HTML page.
-3. Items marked (proposed) in the syntax file.
+3. Whether `bgcolor` should be another name for `background`.
 
-## State (2026-12-23)
-`text-diagram.js` (component and drawing library), `bin/tdview.js` (iTerm2 viewer) and `docs/claude-artifacts.md` are written. Run `npm test`. Confluence is untested.
+## State (2026-12-24)
+`text-diagram.js` implements RULES.md (the block-based syntax agreed on 2026-12-24). `bin/tdview.js` is the iTerm2 viewer. Run `npm test`. Confluence and tdview in a real iTerm2 are untested.

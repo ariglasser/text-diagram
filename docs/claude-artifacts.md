@@ -10,7 +10,7 @@ Claude may not be able to fetch the repository from every chat. If so, attach `t
 
 ## Instructions for Claude
 
-1. Read `docs/syntax.md`. Do not guess the syntax, and do not use Mermaid or Web Sequence Diagrams syntax.
+1. Read `RULES.md` and `docs/syntax.md`. Do not guess the syntax, and do not use Mermaid or Web Sequence Diagrams syntax.
 2. Put the **whole** of `text-diagram.js` inline in a `<script>` element. Artifacts may block outside scripts, so do not link to it.
 3. Copy the file byte for byte. Do not shorten or rewrite it.
 4. Put each diagram's text in a `<pre>` inside `<text-diagram>`:
@@ -19,8 +19,8 @@ Claude may not be able to fetch the repository from every chat. If so, attach `t
 <text-diagram><pre>
 lifeline User
 lifeline Claude
-User calls Claude : draw this
-Claude replies User : diagram
+User calls Claude "draw this"
+Claude replies User "diagram"
 </pre></text-diagram>
 <script>
 /* contents of text-diagram.js */
@@ -28,7 +28,7 @@ Claude replies User : diagram
 ```
 
 5. Declare every shape before an arrow uses it.
-6. Place shapes with `right of`, `below` and so on. There is no automatic layout. Write shapes from top to bottom: a shape placed sideways never sits higher than what is already written.
+6. Place shapes with `right of`, `below` and so on. There is no automatic layout. A shape with no position goes right of the one written last. Use `horizontal` to start a new row.
 7. Write `<` followed by a letter as `&lt;`.
 8. Diagrams are drawn on a white background in both light and dark themes.
 
