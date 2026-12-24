@@ -24,7 +24,6 @@ A web component, `<text-diagram>`, that turns text into sequence, flow, state an
 ## Still open
 1. Whether `A to B` is accepted as a word form in flow diagrams.
 2. How edits are saved from an HTML page.
-3. Whether `bgcolor` should be another name for `background`.
 
 ## State (2026-12-24)
 `text-diagram.js` implements RULES.md (the block-based syntax agreed on 2026-12-24). `bin/tdview.js` is the iTerm2 viewer. Run `npm test`. Confluence and tdview in a real iTerm2 are untested.
