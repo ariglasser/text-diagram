@@ -92,7 +92,7 @@ position       = ( "right of" | "left of" | "above" | "below" ), name
 (* A style defined once, to use by name. *)
 styledef       = "styledef", name, block ;
 
-(* horizontal starts a new row, and vertical a new column.
+(* horizontal and vertical split the diagram into sections.
    Adding line also draws the divider, which may have a name. *)
 divider        = ( "horizontal" | "vertical" ), [ "line", [ name ] ], [ block ] ;
 
@@ -215,21 +215,31 @@ character      = ? any character ? ;
 
 ### 9. Placement
 
-Shapes sit on a grid of columns and rows.
+Shapes sit on a grid of columns and rows. Dividers split the grid into sections.
 
 1. The first shape goes in column 0, row 0.
 2. The current row is the row of the shape written last.
 3. With no position, a shape goes one column right of the shape written last, on the current row.
-4. `right of X` and `left of X` put the shape beside X, on X's row.
-5. `below X` and `above X` put the shape under or over X. **Only `above` puts a shape higher.** Later shapes carry on from there.
-6. `horizontal` starts a new row right under the current row. The next shape goes there, in the leftmost column, and the rows below move down one.
-7. `vertical` starts a new column right after the current column. The next shape goes there, in the top row, and the columns after it move right one.
-8. If a spot is taken, the new shape is inserted there, and the shapes already there move one step along, in the direction of the position.
-9. The grid is shared. Each row is as tall as its tallest shape, and each column as wide as its widest shape, so shapes on one row line up.
-10. `between X and Y` centres the shape halfway between X and Y, at its own size. It may overlap shapes in the middle.
-11. `over X and Y` stretches the shape across X and Y. `over X` covers X alone.
-12. Shapes placed `between` or `over` take no place in the grid and are drawn on top of everything. Nothing can be placed beside them. Lifelines cannot be placed this way.
-13. A group's position applies to the first shape inside it.
+4. `right of X` puts the shape beside X, on X's row. `left of X` does the same on the left.
+5. `below X` puts the shape under X. `above X` puts it over X. **Only `above` puts a shape higher.** Later shapes carry on from the new shape's row.
+6. **Inserting:** if the spot is taken, the new shape goes there and only the shapes in the way move one step along:
+   1. With no position, `right of` or `left of`: the shapes on that row, from the spot on, move one column right.
+   2. With `below` or `above`: the shapes in that column, from the spot on, move one row down.
+   3. `left of X` and `above X` never move anything left or up. If the spot is taken, or is outside the section, the new shape takes X's place and X moves along.
+7. The grid is shared. Each row is as tall as its tallest shape, and each column as wide as its widest shape, so shapes on one row line up.
+8. `between X and Y` centres the shape halfway between X and Y, at its own size. It may overlap shapes in the middle.
+9. `over X and Y` stretches the shape across X and Y. `over X` covers X alone.
+10. Shapes placed `between` or `over` take no place in the grid and are drawn on top of everything. Nothing can be placed beside them. Lifelines cannot be placed this way.
+11. A group's position applies to the first shape inside it.
+
+#### Sections
+
+1. `horizontal` adds a row across the whole diagram, below everything. The next shape goes in the row after it, in the leftmost column.
+2. `vertical` adds a column after every shape in the current band (the rows since the last `horizontal`). The next shape goes right of it, on the current row. The row does not go back to the top.
+3. A section is the area after the last `horizontal`, and after the last `vertical` written since then. Every shape stays in the section it is written in.
+4. A position that would put a shape outside its section is an error. So after a divider, `right of`, `left of` and `above` cannot name a shape written before it.
+5. `below X`, where X is above the last `horizontal`, puts the shape in the first row after the line, in X's column.
+6. Without `line`, a divider is a gap that is not drawn.
 
 ### 10. Lifelines and messages
 
@@ -244,7 +254,7 @@ A note needs a label. It goes in the first case that fits:
 
 1. **It names lifelines:** `over` spans them and `between` centres it, at the current point in time. `right of` or `left of` one lifeline puts it beside that lifeline.
 2. **It names a connection:** it goes by that connection, on the side its position gives.
-3. **It names a grid shape:** it is placed as in section 9.
+3. **It names a grid shape:** it is placed as in section 9, and stays in its section.
 4. **No position, with lifelines:** right of the last lifeline, at the current point in time.
 5. **No position, otherwise:** placed like a shape with no position.
 
@@ -263,9 +273,8 @@ A note needs a label. It goes in the first case that fits:
 ### 14. Title and dividers
 
 1. `title` shows its label centred above the diagram, and takes no place in the grid.
-2. `horizontal line` goes in its own row, right under the current row, and the next shape goes in the row after it. `vertical line` does the same with columns.
-3. `horizontal line` spans the diagram, or the group it is in. `vertical line` spans the full height. `width` and `height` shorten them.
-4. With lifelines, `horizontal line` goes across at the current point in time.
+2. `horizontal line` spans the diagram, or the group it is in. `vertical line` runs from the `horizontal` above it to the one below it. `width` and `height` shorten them.
+3. With lifelines, `horizontal line` goes across at the current point in time.
 
 ### 15. Not supported
 

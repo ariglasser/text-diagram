@@ -61,14 +61,14 @@ B -&gt; D
 </section>
 <section>
 <h2>New rows and columns</h2>
-<p>horizontal starts a new row under the current row, and vertical a new column after the current column. Add line to draw the divider.</p>
+<p>horizontal and vertical split the diagram into sections, and a shape stays in the section it is written in. horizontal goes across everything, and the next shape starts the row after it. vertical goes after the shapes beside it, and the next shape goes right of it on the same row. Add line to draw the divider.</p>
 <div class="pair">
 <pre class="source">box A
 box B
 horizontal line
 box C
 box D
-vertical
+vertical line
 box E "New column"</pre>
 <text-diagram><pre>
 box A
@@ -76,7 +76,7 @@ box B
 horizontal line
 box C
 box D
-vertical
+vertical line
 box E "New column"
 </pre></text-diagram>
 </div>

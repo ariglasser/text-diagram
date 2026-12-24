@@ -192,7 +192,6 @@
     var prev = null;      // last placed grid shape
     var arrows = new Map(); // named connections
     var groupNames = new Set();
-    var newRow = false, newCol = false;
     var pendingPos = null; // a group's position, used by its first shape
     var at = 1;
 
@@ -210,35 +209,24 @@
     function cols() { return d.nodes.map(function (o) { return o.col; }); }
     function rows() { return d.nodes.map(function (o) { return o.row; }); }
 
-    function place(n, col, row, dir) {
+    // Puts n at (col, row). If the spot is taken, the shapes in the way move one
+    // step along: along the row ("row"), or down the column ("col"). Nothing else moves.
+    function place(n, col, row, axis) {
       var taken = d.nodes.some(function (o) { return o.col === col && o.row === row; });
       if (taken) {
         d.nodes.forEach(function (o) {
-          if (dir === 'left') { if (o.col <= col) o.col--; }
-          else if (dir === 'below') { if (o.row >= row) o.row++; }
-          else if (dir === 'above') { if (o.row <= row) o.row--; }
-          else if (o.col >= col) o.col++;
+          if (axis === 'col') { if (o.col === col && o.row >= row) o.row++; }
+          else if (o.row === row && o.col >= col) o.col++;
         });
-        if (d.lifeRow !== null) {
-          var first = lifelines()[0];
-          if (first) d.lifeRow = first.row;
-        }
       }
       n.col = col; n.row = row;
     }
+    function free(col, row) { return !d.nodes.some(function (o) { return o.col === col && o.row === row; }); }
 
-    // Makes row r (or column c) empty, by moving everything from there on one step
-    // down (or right). A new row or column always comes right after the current one.
-    function openRow(r) {
-      if (d.nodes.some(function (o) { return o.row === r; })) d.nodes.forEach(function (o) { if (o.row >= r) o.row++; });
-      relife();
-      return r;
-    }
-    function openCol(c) {
-      if (d.nodes.some(function (o) { return o.col === c; })) d.nodes.forEach(function (o) { if (o.col >= c) o.col++; });
-      return c;
-    }
-    function relife() { if (d.lifeRow !== null && lifelines()[0]) d.lifeRow = lifelines()[0].row; }
+    // The section being written: the area after the last horizontal, and after the
+    // last vertical since it. A shape must stay inside it.
+    var section = { row: -Infinity, col: -Infinity };
+    var start = null; // where the first shape after a divider goes
 
     function addShape(n, pos) {
       if (!pos && pendingPos && n.shape !== 'lifeline') pos = pendingPos;
@@ -254,25 +242,36 @@
       }
       if (pos && pos.target2 !== undefined && pos.target2 !== pos.target) fail('Only over and between take two names');
       if (pos && node(pos.target).float) fail('"' + pos.target + '" is over or between other shapes, so nothing can be placed beside it');
+      var col, row, axis = 'row';
       if (pos) {
         var t = node(pos.target);
-        var dc = pos.dir === 'right' ? 1 : pos.dir === 'left' ? -1 : 0;
-        var dr = pos.dir === 'below' ? 1 : pos.dir === 'above' ? -1 : 0;
-        place(n, t.col + dc, t.row + dr, pos.dir);
+        col = t.col; row = t.row;
+        if (pos.dir === 'right') col++;
+        else if (pos.dir === 'below') { axis = 'col'; row = Math.max(row + 1, section.row); }
+        else if (pos.dir === 'left') {
+          // Left of t if that spot is free and in the section; otherwise t moves right.
+          if (col - 1 >= section.col && free(col - 1, row)) col--;
+        } else if (pos.dir === 'above') {
+          axis = 'col';
+          if (row - 1 >= section.row && free(col, row - 1)) row--;
+        }
+        if (row < section.row || col < section.col) {
+          fail('"' + pos.target + '" is before a divider, so ' + pos.dir + (pos.dir === 'left' || pos.dir === 'right' ? ' of' : '') +
+            ' it is outside this section. A shape stays between the dividers written before it');
+        }
       } else if (n.shape === 'lifeline' && lifelines().length) {
         var right = lifelines().reduce(function (a, b) { return b.col > a.col ? b : a; });
-        place(n, right.col + 1, right.row, 'right');
-      } else if (!d.nodes.length) {
-        place(n, 0, 0);
-      } else if (newCol) {
-        place(n, openCol(prev.col + 1), Math.min.apply(null, rows()));
-      } else if (newRow) {
-        place(n, Math.min.apply(null, cols()), openRow(prev.row + 1));
+        col = right.col + 1; row = right.row;
+      } else if (start) {
+        col = start.col; row = start.row;
+      } else if (!prev) {
+        col = 0; row = 0;
       } else {
         // The current row is the row of the shape written last.
-        place(n, prev.col + 1, prev.row, 'right');
+        col = prev.col + 1; row = prev.row;
       }
-      newRow = newCol = false;
+      start = null;
+      place(n, col, row, axis);
       d.nodes.push(n);
       if (n.name) d.byName.set(n.name, n);
       if (n.shape === 'lifeline' && d.lifeRow === null) d.lifeRow = n.row;
@@ -398,30 +397,32 @@
         var lname = m[3] ? checkName(m[3]) : null;
         if (lname && !m[2]) fail('Only a divider with "line" can have a name');
         claim(lname);
-        if (m[1] === 'horizontal') {
-          if (m[2] && lifelines().length) {
-            event({ kind: 'divider', style: opt.style, group: open[open.length - 1] || null });
-          } else if (m[2]) {
-            var hl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'horizontal', label: '' };
-            place(hl, prev ? Math.min.apply(null, cols()) : 0, prev ? openRow(prev.row + 1) : 0);
-            d.nodes.push(hl);
-            prev = hl;
-            if (lname) d.byName.set(lname, hl);
-            hl.group = open[open.length - 1] || null;
-            inGroups('nodes', hl);
-          }
-          newRow = true; newCol = false;
-        } else {
-          if (m[2]) {
-            var vl = { shape: 'line', name: lname, style: opt.style, members: [], orientation: 'vertical', label: '' };
-            place(vl, prev ? openCol(prev.col + 1) : 0, prev ? Math.min.apply(null, rows()) : 0);
-            d.nodes.push(vl);
-            prev = vl;
-            if (lname) d.byName.set(lname, vl);
-            inGroups('nodes', vl);
-          }
-          newCol = true; newRow = false;
+        if (m[1] === 'horizontal' && m[2] && lifelines().length) {
+          event({ kind: 'divider', style: opt.style, group: open[open.length - 1] || null });
+          return;
         }
+        // A divider takes a row or a column of its own, after everything in its band.
+        // Without "line" it is a gap that is not drawn.
+        var div = { shape: 'line', name: lname, style: opt.style, members: [], orientation: m[1], label: '', hidden: !m[2] };
+        var all = d.nodes.filter(function (o) { return o.row >= section.row; });
+        if (m[1] === 'horizontal') {
+          var hrow = d.nodes.length ? Math.max.apply(null, rows()) + 1 : 0;
+          div.col = d.nodes.length ? Math.min.apply(null, cols()) : 0; div.row = hrow;
+          section = { row: hrow + 1, col: -Infinity };
+          start = { col: div.col, row: hrow + 1 };
+        } else {
+          var vcol = all.length ? Math.max.apply(null, all.map(function (o) { return o.col; })) + 1 : 0;
+          div.col = vcol;
+          var top = isFinite(section.row) ? section.row : 0;
+          div.row = all.length ? Math.min.apply(null, all.map(function (o) { return o.row; })) : top;
+          section = { row: section.row, col: vcol + 1 };
+          // The row does not reset: the next shape goes on the row of the shape before.
+          start = { col: vcol + 1, row: prev && prev.row >= top ? prev.row : top };
+        }
+        d.nodes.push(div);
+        if (lname) d.byName.set(lname, div);
+        div.group = open[open.length - 1] || null;
+        inGroups('nodes', div);
         return;
       }
 
@@ -1050,11 +1051,17 @@
       c.line('lines', [[x1, at], [x2, at]], {}, style);
     }
     d.timeline.forEach(function (ev) { if (ev.kind === 'divider') divider(ev.y, ev.group, ev.style); });
+    var across = d.nodes.filter(function (n) { return n.shape === 'line' && n.orientation === 'horizontal'; });
     d.nodes.concat(d.floats).forEach(function (n) {
-      if (n.shape !== 'line') return;
+      if (n.shape !== 'line' || n.hidden) return;
       if (n.orientation === 'horizontal') { divider(n.y, n.group, n.style); return; }
+      // A vertical line runs from the horizontal divider above it to the one below.
       var y1 = full.y1, y2 = full.y2;
-      if (n.style.height) { var h = parseFloat(n.style.height) || 0; y1 = n.y - h / 2; y2 = n.y + h / 2; }
+      across.forEach(function (h) {
+        if (h.y < n.y) y1 = Math.max(y1, h.y);
+        else if (h.y > n.y) y2 = Math.min(y2, h.y);
+      });
+      if (n.style.height) { var h = parseFloat(n.style.height) || 0, mid = (y1 + y2) / 2; y1 = mid - h / 2; y2 = mid + h / 2; }
       c.line('lines', [[n.x, y1], [n.x, y2]], {}, n.style);
     });
     return c;

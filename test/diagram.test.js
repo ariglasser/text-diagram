@@ -34,32 +34,42 @@ test('x after an arrow ends the lifeline it reaches', () => {
   assert.strictEqual(parse('lifeline A\nlifeline xB\nA ->xB').timeline.some((e) => e.kind === 'destroy'), false);
 });
 
-test('an occupied spot pushes the others aside', () => {
-  const d = parse('box A\nbox B\nbox C right of A');
-  assert.deepStrictEqual([cell(d, 'A'), cell(d, 'C'), cell(d, 'B')], [[0, 0], [1, 0], [2, 0]]);
+test('an insert moves only the shapes in the way', () => {
+  const d = parse('box A\nbox B\nbox X below A\nbox Y below B\nbox C right of A');
+  assert.deepStrictEqual([cell(d, 'A'), cell(d, 'C'), cell(d, 'B'), cell(d, 'X'), cell(d, 'Y')], [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]]);
+  const v = parse('box A\nbox B\nbox X below A\nbox Y above X');
+  assert.deepStrictEqual([cell(v, 'A'), cell(v, 'Y'), cell(v, 'X'), cell(v, 'B')], [[0, 0], [0, 1], [0, 2], [1, 0]]);
 });
 
 test('the current row is the row of the last shape', () => {
   const d = parse('box A\nbox B below A\nbox C below B\nbox D above C\nbox E right of D\nbox F');
-  assert.deepStrictEqual([cell(d, 'D'), cell(d, 'E'), cell(d, 'F')], [[0, 1], [1, 1], [2, 1]]);
+  assert.deepStrictEqual([cell(d, 'D'), cell(d, 'C'), cell(d, 'E'), cell(d, 'F')], [[0, 2], [0, 3], [1, 2], [2, 2]]);
   const s = parse('box A\nbox B below A\nbox C right of A');
   assert.strictEqual(cell(s, 'C')[1], cell(s, 'A')[1]);
 });
 
-test('horizontal starts a new row, vertical a new column', () => {
-  assert.deepStrictEqual(cell(parse('box A\nbox B\nhorizontal\nbox C'), 'C'), [0, 1]);
-  assert.deepStrictEqual(cell(parse('box A\nbox B below A\nvertical\nbox C'), 'C'), [1, 0]);
-  // The new row comes right under the current row, and rows below it move down.
-  const r = parse('box A\nbox B below A\nbox C below B\nbox D below C\nbox E above C\nhorizontal\nbox F\nbox G');
-  assert.deepStrictEqual([cell(r, 'E'), cell(r, 'F'), cell(r, 'G'), cell(r, 'C'), cell(r, 'D')], [[0, 1], [0, 2], [1, 2], [0, 3], [0, 4]]);
-  const v = parse('box A\nbox B\nbox C left of B\nvertical\nbox D');
-  assert.deepStrictEqual([cell(v, 'C'), cell(v, 'D'), cell(v, 'B')], [[0, 0], [1, 0], [2, 0]]);
-  const under = parse('box A\nbox B right of A\nbox C below A\nbox D above C\nhorizontal line L\nbox E');
-  assert.deepStrictEqual([cell(under, 'L')[1], cell(under, 'E')[1], cell(under, 'C')[1]], [1, 2, 3]);
-  const lined = parse('box A\nhorizontal line H\nbox C');
-  assert.ok(cell(lined, 'C')[1] > cell(lined, 'H')[1]);
-  ok('box B\nvertical line V { height: 80px }\nbox C\nhorizontal line\nbox D');
+test('dividers split the diagram into sections', () => {
+  // horizontal: a row across everything; the next shape starts the row after it, in column 0.
+  const h = parse('box A\nbox B\nhorizontal line L\nbox C\nbox D');
+  assert.deepStrictEqual([cell(h, 'L')[1], cell(h, 'C'), cell(h, 'D')], [1, [0, 2], [1, 2]]);
+  // vertical: a column after the band; the next shape goes right of it, on the same row.
+  const v = parse('box A\nbox B\nhorizontal line\nbox C\nbox D\nvertical\nbox E');
+  assert.deepStrictEqual(cell(v, 'E'), [3, 2]);
+  const r = parse('box A\nbox B below A\nvertical\nbox E');
+  assert.deepStrictEqual(cell(r, 'E'), [2, 1]);
+  // below a shape from before a horizontal: the first row after the line, in its column.
+  assert.deepStrictEqual(cell(parse('box A\nbox B\nhorizontal line\nbox C\nbox X below B'), 'X'), [1, 2]);
+  // Nothing goes outside its section.
+  assert.match(err('box A\nhorizontal\nbox C\nbox X right of A').message, /outside this section/);
+  assert.match(err('box A\nhorizontal\nbox C\nbox X above A').message, /outside this section/);
+  assert.match(err('box A\nvertical\nbox C\nbox X right of A').message, /outside this section/);
+  assert.match(err('box A\nbox B below A\nvertical\nbox C\nbox X below A').message, /outside this section/);
+  // left of the first shape in a section moves that shape right, not past the divider.
+  const l = parse('box A\nvertical\nbox B\nbox C left of B');
+  assert.deepStrictEqual([cell(l, 'C'), cell(l, 'B')], [[2, 0], [3, 0]]);
+  ok('box B\nvertical line V { height: 80px }\nbox C\nhorizontal line\nbox D\nvertical line\nbox E');
   ok('lifeline A\nhorizontal line');
+  ok('vertical\nbox A\nhorizontal\nvertical\nbox B');
 });
 
 test('drawing stops at the first bad line', () => {

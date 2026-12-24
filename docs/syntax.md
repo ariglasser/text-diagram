@@ -55,14 +55,20 @@ note "both" over A and B
 
 1. With no position, a shape goes right of the shape written last, on its row.
 2. Only `above` puts a shape higher.
-3. `horizontal` starts a new row right under the current row, and `vertical` a new column right after the current column. What was there moves along. Add `line` to draw the divider:
+3. If a spot is taken, only the shapes in the way move along: the rest of the row for `right of`, the rest of the column for `below`.
+4. `horizontal` and `vertical` split the diagram into sections. Add `line` to draw the divider:
 
 ```
 box A
 box B
 horizontal line
 box C
+box D
+vertical line
+box E
 ```
+
+`horizontal` goes across everything, and C starts the row after it. `vertical` goes after C and D, and E goes right of it, on D's row. A shape stays in its section, so after the horizontal line, `right of A` is an error. `below B` is allowed: it goes in the first row after the line.
 
 ## 4. Connections
 
