@@ -77,7 +77,7 @@ Fix -> end
 
 | You want | Write |
 |---|---|
-| Shapes | `box` `circle` `decision` `state` `class` `start` `end` `lifeline` `note` `horizontal` `vertical` |
+| Shapes | `box` `circle` `decision` `state` `class` `start` `end` `lifeline` `note` `horizontalline` `verticalline` |
 | Positions | `right of A` `left of A` `above A` `below A` `next to A` `between A and B` `over A and B`, or `new row` |
 | Arrows | `->` `-->` `->>` `<->` `<<->>`, lines `--` `-.-` |
 | Words | `A calls B`, `B replies A`, `A sends B` |

@@ -30,8 +30,8 @@ shape Name ["Label"] [position] [{ style }]
 | `end` | Ringed dot |
 | `lifeline` | Participant box with a dashed line down |
 | `note` | Comment box |
-| `horizontal` | Horizontal divider line, see section 13 |
-| `vertical` | Vertical divider line, see section 13 |
+| `horizontalline` | Horizontal divider line, see section 13 |
+| `verticalline` | Vertical divider line, see section 13 |
 | `destroy` | Cross that ends a lifeline, see section 9 |
 
 `start` and `end` need no name. Their names are `start` and `end`.
@@ -59,9 +59,11 @@ shape Name ["Label"] [position] [{ style }]
 
 ```
 A -> B
+A -> B "label"
+A -> B "label" below
+A via bottom -> B via top "label"
+A -> B "label" { border-color: #c00 }
 A -> B : label
-A -> B : label via left
-A -> B : label { border-color: #c00 }
 ```
 
 | Type | Draws |
@@ -88,7 +90,9 @@ Bob replies Alice : token
 Alice sends Bob : log it
 ```
 
-Arrows route around shapes. `via left`, `via right`, `via top` and `via bottom` choose a side. **(proposed)**
+The label goes in quotes, then `above` or `below`. `: label` is the older form and still works.
+
+Arrows route around shapes. `via left`, `via right`, `via top` or `via bottom` after either name chooses the side the arrow leaves or arrives at.
 
 ## 5. Styles
 
@@ -274,19 +278,19 @@ Hebrew and right-to-left text are not supported.
 ## 13. Divider lines
 
 ```
-horizontal [Name] [position] [{ style }]
-vertical [Name] [position] [{ style }]
+horizontalline [Name] [position] [{ style }]
+verticalline [Name] [position] [{ style }]
 ```
 
 ```
 box A "Start"
-horizontal Split below A
+horizontalline Split below A
 box B "Next" below Split
-vertical right of B { height: 80px; border-style: dashed }
+verticalline right of B { height: 80px; border-style: dashed }
 ```
 
 1. The name is optional. It cannot be a position word.
-2. There is no `line` shape: write `horizontal` or `vertical`.
+2. There is no `line`, `horizontal` or `vertical` shape: write `horizontalline` or `verticalline`, as one word.
 3. A line stretches across the whole diagram, or across the group it is in. Set `width` (horizontal) or `height` (vertical) to shorten it.
 4. A horizontal line with no position goes below everything written before it.
 

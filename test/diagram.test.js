@@ -18,7 +18,7 @@ test('flow, state and class examples draw', () => {
 });
 
 test('sequence with every lifeline feature draws', () => {
-  ok('title Login\nnumbers\nlifeline Alice\nparticipant Bob\ngroup Retry\n  Alice ->+ Bob : login\n  group Check\n    Bob -> Bob : verify\n  end Check\n  note "checks password"\n  Bob -->- Alice : token\nend Retry\nlifeline Extra right of Alice\nAlice ->> Extra : log\nhorizontal\nnote "below" below\nnew row\nnote "far left"\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\ndestroy "gone" below Bob { color: blue }\ndestroy');
+  ok('title Login\nnumbers\nlifeline Alice\nparticipant Bob\ngroup Retry\n  Alice ->+ Bob : login\n  group Check\n    Bob -> Bob : verify\n  end Check\n  note "checks password"\n  Bob -->- Alice : token\nend Retry\nlifeline Extra right of Alice\nAlice ->> Extra : log\nhorizontalline\nnote "below" below\nnew row\nnote "far left"\nAlice <-> Bob\nAlice <<->> Bob\nBob replies Alice\ndestroy "gone" below Bob { color: blue }\ndestroy');
 });
 
 test('an occupied spot pushes the others aside', () => {
@@ -53,10 +53,10 @@ test('the script can be put inline in a page', () => {
   assert.doesNotMatch(src, /<\/script|<!--/i);
 });
 
-test('horizontal and vertical lines replace the line shape', () => {
-  ok('box B\nvertical V right of B { height: 80px }\nhorizontal below B\nhorizontal H');
-  ok('lifeline A\nhorizontal');
-  assert.match(render('line').error.message, /horizontal/);
+test('horizontalline and verticalline are the line shapes', () => {
+  ok('box B\nverticalline V right of B { height: 80px }\nhorizontalline below B\nhorizontalline H');
+  ok('lifeline A\nhorizontalline');
+  for (const old of ['line', 'horizontal', 'vertical']) assert.match(render(old).error.message, /horizontalline/);
 });
 
 test('writing order sets the height of shapes placed sideways', () => {
@@ -95,10 +95,36 @@ test('over and between errors', () => {
   assert.match(render('box A\nbox X between A').error.message, /two shapes/);
   assert.match(render('box A\nbox O over A\nbox P right of O').error.message, /nothing can be placed/);
   assert.match(render('lifeline A\nlifeline B\nlifeline C between A and B').error.message, /lifeline/);
-  ok('box A\nbox B\nvertical between A and B\nA -> B');
+  ok('box A\nbox B\nverticalline between A and B\nA -> B');
 });
 
 test('next to never goes upward', () => {
   const d = parse('box A\nbox B below A\nbox L left of B\nbox R right of B\nbox C next to B');
   assert.ok(cell(d, 'C')[1] >= cell(d, 'B')[1]);
+});
+
+test('arrow lines follow the shape pattern: arrow, "Label", position', () => {
+  const d = parse('box A\nbox B\nA via bottom -> B via top "go" below\nA -> B : old form\nA extends B "is a"');
+  assert.strictEqual(d.error, null);
+  const [e, f, g] = d.edges;
+  assert.deepStrictEqual([e.viaFrom, e.viaTo, e.label, e.where], ['bottom', 'top', 'go', 'below']);
+  assert.deepStrictEqual([f.viaFrom, f.viaTo, f.label, f.where], [null, null, 'old form', null]);
+  assert.strictEqual(g.label, 'is a');
+  assert.match(render('box A\nbox B\nA -> B "x" : y').error.message, /not both/);
+  assert.strictEqual(parse('box A\nbox B\nA -> B : say "hi"').edges[0].label, 'say "hi"');
+  ok('lifeline A\nlifeline B\nA -> B "under" below\nB --> A "over" above\nA -> A "self" below');
+});
+
+test('via sets each end on its own', () => {
+  const end = (src) => {
+    const d = parse(src); layout(d);
+    const p = d.edges[0].pts, a = d.byName.get('A'), b = d.byName.get('B');
+    return { first: p[0], last: p[p.length - 1], a, b };
+  };
+  let r = end('box A\nbox B right of A\nA via bottom -> B via top');
+  assert.deepStrictEqual(r.first, [r.a.x, r.a.y + r.a.h / 2]);
+  assert.deepStrictEqual(r.last, [r.b.x, r.b.y - r.b.h / 2]);
+  r = end('box A\nbox B right of A\nA -> B via left');
+  assert.deepStrictEqual(r.last, [r.b.x - r.b.w / 2, r.b.y]);
+  assert.deepStrictEqual(r.first, [r.a.x + r.a.w / 2, r.a.y]);
 });

@@ -9,6 +9,13 @@ This file states precisely what `text-diagram.js` accepts and where it places th
 3. A blank line does nothing.
 4. A line whose first character is `#` is a comment. Class members are the one exception (section 9).
 5. Drawing stops at the first line that cannot be read. Everything above it is drawn, and the error gives that line's number.
+6. A line that draws something has one of these forms. Square brackets mark optional parts. `shape` stands for a shape word such as `box`, `line` for `horizontalline` or `verticalline`, and `arrow` for an arrow such as `->`:
+
+```
+shape [Name] ["Label"] [position] [{ style }]
+line [Name] [position] [{ style }]
+A [via side] arrow B [via side] ["Label"] [position] [{ style }]
+```
 
 ### Names
 
@@ -23,7 +30,11 @@ This file states precisely what `text-diagram.js` accepts and where it places th
 1. A label is text in double quotes: `"Fix it"`. The first quoted text on the line is the label.
 2. A label cannot contain a double quote.
 3. `\n` inside a label starts a new line of text.
-4. Without a label, a shape shows its name. `start`, `end`, `horizontal` and `vertical` show nothing.
+4. Without a label, a shape shows its name. `start`, `end`, `horizontalline` and `verticalline` show nothing.
+5. An arrow's label goes in quotes after the arrow, as a shape's goes after its name: `A -> B "login"`.
+6. `above` or `below` after an arrow's label places it. Without one, the label goes above a flat arrow and right of an upright one. On an upright arrow, `above` puts it on the left and `below` on the right.
+7. The older form `A -> B : login` still works, and puts the label where the default does. Using both forms on one line is an error.
+8. A loop, such as `A -> A`, ignores the label position.
 
 ### Styles in braces
 
@@ -81,12 +92,12 @@ The canonical order is shape, name, label, position, style. The label may stand 
 | `start` | None: it is called `start` | Filled dot |
 | `end` | None: it is called `end` | Ringed dot |
 | `note` | None. The label is required | Note (section 7) |
-| `horizontal` | Optional | Horizontal divider line (section 11) |
-| `vertical` | Optional | Vertical divider line (section 11) |
+| `horizontalline` | Optional | Horizontal divider line (section 11) |
+| `verticalline` | Optional | Vertical divider line (section 11) |
 | `destroy` | None | Cross ending a lifeline (section 6) |
 
 1. `start` and `end` can each appear once, because their names are taken after one use.
-2. `line` is not a shape. Write `horizontal` or `vertical`.
+2. `line`, `horizontal` and `vertical` are not shapes. Write `horizontalline` or `verticalline`, as one word.
 3. `end` followed by a name closes a group. `end` alone, or followed by a position or style, is the ringed dot.
 
 ## 4. Positions
@@ -129,7 +140,7 @@ Shapes sit on a grid of columns and rows. Columns are as wide as their widest sh
 ## 5. Arrows
 
 ```
-A arrow B via side : label { style }
+A [via side] arrow B [via side] ["Label"] [position] [{ style }]
 ```
 
 | Arrow | Line | Head |
@@ -145,9 +156,9 @@ A arrow B via side : label { style }
 1. Spaces around a symbol are optional: `A->B` works.
 2. `A calls B` is `->`, `A replies B` is `-->`, and `A sends B` is `->>`. Words need spaces around them.
 3. `A -> A` draws a loop.
-4. `via left`, `via right`, `via top` or `via bottom` makes the arrow leave and arrive on that side. It only applies between shapes on the grid.
+4. `via left`, `via right`, `via top` or `via bottom` after A sets the side the arrow leaves A from. After B, it sets the side it arrives at B. Without one, that end picks the best side. It only applies between shapes on the grid.
 5. `+` and `-` directly after a symbol start or end activation bars (section 6). They only work between two lifelines.
-6. The label is everything after the first `:`.
+6. The label follows the rules in section 1, under Labels.
 7. Between two lifelines, an arrow is a message (section 6). Otherwise it is routed around shapes on the grid.
 
 ## 6. Lifelines and messages
@@ -194,7 +205,7 @@ A note goes in the first case that fits:
 | `A has B` | Solid line, hollow diamond at A |
 | `A uses B` | Dashed line, open head at B |
 
-4. A relation may have `: label` and a style.
+4. A relation takes a label and position like an arrow: `Dog has Tail "1..*" below`.
 
 ## 10. Title and numbers
 
@@ -203,12 +214,12 @@ A note goes in the first case that fits:
 
 ## 11. Divider lines
 
-1. `horizontal` spans the whole diagram, or the group it is in. `vertical` spans the whole height.
+1. `horizontalline` spans the whole diagram, or the group it is in. `verticalline` spans the whole height.
 2. `width` shortens a horizontal line and `height` shortens a vertical one.
-3. `horizontal` with no position:
+3. `horizontalline` with no position:
    1. In a diagram with lifelines, it is drawn across at the current point in time.
    2. Otherwise, it goes below everything written so far.
-4. `vertical` with no position goes where a shape with no position would.
+4. `verticalline` with no position goes where a shape with no position would.
 5. With a position, both follow section 4, including `between`.
 
 ## 12. Not supported

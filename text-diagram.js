@@ -7,9 +7,16 @@
   'use strict';
 
   var NAME = '[\\p{L}\\p{N}_]+';
-  var SHAPES = ['box', 'circle', 'decision', 'state', 'class', 'start', 'end', 'lifeline', 'participant', 'note', 'horizontal', 'vertical', 'destroy'];
-  var ARROW_RE = new RegExp('^(' + NAME + ')(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')(?:\\s+via\\s+(left|right|top|bottom))?\\s*(?::\\s*(.*))?$', 'u');
-  var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')\\s*(?::\\s*(.*))?$', 'u');
+  var SHAPES = ['box', 'circle', 'decision', 'state', 'class', 'start', 'end', 'lifeline', 'participant', 'note', 'horizontalline', 'verticalline', 'destroy'];
+  // An arrow line has the same shape as a shape line: the arrow, then "Label", then a position.
+  var SIDE = '(?:\\s+via\\s+(left|right|top|bottom))?';
+  var LABEL = '(?:\\s*"([^"]*)"(?:\\s+(above|below))?)?\\s*(?::\\s*(.*))?$';
+  var ARROW_RE = new RegExp('^(' + NAME + ')' + SIDE + '(?:\\s*(<<->>|<->|-->|->>|->|-\\.-|--)([+-]{0,2})\\s*|\\s+(calls|replies|sends)\\s+)(' + NAME + ')' + SIDE + LABEL, 'u');
+  var REL_RE = new RegExp('^(' + NAME + ')\\s+(extends|implements|has|uses)\\s+(' + NAME + ')' + LABEL, 'u');
+  function arrowLabel(quoted, colon) {
+    if (quoted !== undefined && colon !== undefined) fail('Give the label in quotes or after ":", not both');
+    return quoted !== undefined ? quoted : colon || '';
+  }
   var WORDS = { calls: '->', replies: '-->', sends: '->>' };
   var RESERVED = ['left', 'right', 'above', 'below', 'next', 'over', 'between'];
   var CSS = { background: 'fill', 'border-color': 'stroke', 'border-width': 'stroke-width' };
@@ -173,9 +180,10 @@
       return item;
     }
 
-    function addArrow(a, type, mods, b, via, label, style) {
+    function addArrow(a, viaFrom, type, mods, b, viaTo, label, where, style) {
       var from = node(a), to = node(b);
-      var e = { from: from, to: to, type: type, label: label || '', via: via || null, style: style, notes: [], above: [], mods: mods || '' };
+      var e = { from: from, to: to, type: type, label: label, viaFrom: viaFrom || null, viaTo: viaTo || null,
+        where: where || null, style: style, notes: [], above: [], mods: mods || '' };
       if (from.shape === 'lifeline' && to.shape === 'lifeline') {
         e.kind = 'msg';
         event(e);
@@ -266,12 +274,12 @@
       var text = split.text, style = split.style;
 
       if ((m = text.match(ARROW_RE))) {
-        addArrow(m[1], m[2] || WORDS[m[4]], m[3], m[5], m[6], m[7], style);
+        addArrow(m[1], m[2], m[3] || WORDS[m[5]], m[4], m[6], m[7], arrowLabel(m[8], m[10]), m[9], style);
         return;
       }
       if ((m = text.match(REL_RE))) {
         var from = node(m[1]), to = node(m[3]);
-        var rel = { from: from, to: to, type: m[2], label: m[4] || '', style: style, notes: [], above: [], relation: true };
+        var rel = { from: from, to: to, type: m[2], label: arrowLabel(m[4], m[6]), where: m[5] || null, style: style, notes: [], above: [], relation: true };
         d.edges.push(rel);
         inGroups('edges', rel);
         lastArrow = rel;
@@ -279,9 +287,9 @@
       }
 
       var word = text.split(/\s+/)[0];
-      if (word === 'line') fail('Write "horizontal" or "vertical" instead of "line"');
+      if (['line', 'horizontal', 'vertical'].indexOf(word) >= 0) fail('Write "horizontalline" or "verticalline", as one word');
       if (SHAPES.indexOf(word) < 0) fail('Cannot read this line');
-      var shape = word === 'participant' ? 'lifeline' : word === 'horizontal' || word === 'vertical' ? 'line' : word;
+      var shape = word === 'participant' ? 'lifeline' : word === 'horizontalline' || word === 'verticalline' ? 'line' : word;
       var rest = text.slice(word.length).trim();
       var label = null;
       var q = rest.match(/"([^"]*)"/);
@@ -304,7 +312,7 @@
         return;
       }
 
-      var name = null, orientation = word === 'vertical' ? 'vertical' : 'horizontal';
+      var name = null, orientation = word === 'verticalline' ? 'vertical' : 'horizontal';
       if (shape === 'start' || shape === 'end') {
         name = shape;
       } else {
@@ -561,7 +569,7 @@
       return loops.reduce(function (p, q) { return q.cost < p.cost ? q : p; }).pts;
     }
     var sides = Object.keys(OUT), best = null, bestScore = Infinity;
-    var from = e.via ? [e.via] : sides, to = e.via ? [e.via] : sides;
+    var from = e.viaFrom ? [e.viaFrom] : sides, to = e.viaTo ? [e.viaTo] : sides;
     from.forEach(function (sa) {
       to.forEach(function (sb) {
         var p0 = port(a, sa), q0 = port(b, sb);
@@ -672,8 +680,8 @@
           started = true;
           ev.above.forEach(function (n) { n.ny = cur + 4; cur += n.h + 8; });
           var self = ev.from === ev.to;
-          cur += textHeight(ev.shown || ' ') + 10;
-          ev.y = cur;
+          if (ev.where === 'below' && !self) { cur += 10; ev.y = cur; cur += textHeight(ev.shown || ' ') + 4; }
+          else { cur += textHeight(ev.shown || ' ') + 10; ev.y = cur; }
           if (self) { ev.y2 = cur + 22; cur += 22; }
           var endY = self ? ev.y2 : ev.y;
           if (ev.mods.indexOf('+') >= 0) ev.to.bars.push({ y1: endY, level: ev.to.bars.length });
@@ -742,8 +750,12 @@
       var mx = (pts[at][0] + pts[at + 1][0]) / 2, my = (pts[at][1] + pts[at + 1][1]) / 2;
       var flat = pts[at][1] === pts[at + 1][1];
       var th = textHeight(e.shown || ' ');
-      c.text(flat ? mx : mx + 7, flat ? my - th / 2 - 3 : my, e.shown, flat ? 'middle' : 'start', e.style, true);
-      var ny = my + 8;
+      // On an upright part, "above" puts the label on the left and "below" on the right.
+      // Default: above a flat part, right of an upright one.
+      var under = e.where === 'below', left = !flat && e.where === 'above';
+      if (flat) c.text(mx, under ? my + th / 2 + 3 : my - th / 2 - 3, e.shown, 'middle', e.style, true);
+      else c.text(left ? mx - 7 : mx + 7, my, e.shown, left ? 'end' : 'start', e.style, true);
+      var ny = flat && under ? my + th + 8 : my + 8;
       e.above.concat(e.notes).forEach(function (n) {
         var nx = flat ? mx - n.w / 2 : mx + 14 + (e.shown ? textWidth(e.shown) : 0);
         var yy = n.dir === 'above' ? my - th - n.h - 8 : flat ? ny : my - n.h / 2;
@@ -777,7 +789,8 @@
         } else {
           var x1 = edgeX(ev.from, ev.y, ev.to.x), x2 = edgeX(ev.to, ev.y, ev.from.x);
           arrow(c, [[x1, ev.y], [x2, ev.y]], ev.type, ev.style);
-          c.text((ev.from.x + ev.to.x) / 2, ev.y - textHeight(ev.shown || ' ') / 2 - 2, ev.shown, 'middle', ev.style, true);
+          var mth = textHeight(ev.shown || ' ');
+          c.text((ev.from.x + ev.to.x) / 2, ev.where === 'below' ? ev.y + mth / 2 + 3 : ev.y - mth / 2 - 2, ev.shown, 'middle', ev.style, true);
         }
         ev.above.forEach(function (n) { drawNote(c, n, (ev.from.x + ev.to.x) / 2 - n.w / 2, n.ny); });
       } else if (ev.kind === 'note') {
